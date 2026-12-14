@@ -918,7 +918,7 @@ function renderListenButton() {
   btn.classList.toggle("active", isMicActive);
   btn.setAttribute("aria-pressed", String(isMicActive));
   document.getElementById("listenLabel").textContent = isMicActive ? "LISTENING" : "LISTEN";
-  document.getElementById("listenSub").textContent = !isMicActive ? "Tap for " + cat.name : capturing ? "Hearing a meow…" : "Tap to stop";
+  document.getElementById("listenSub").textContent = !isMicActive ? "Listen for cats" : capturing ? "Hearing a meow…" : "Tap to stop";
 }
 
 // ---------------------------------------------------------------------------
