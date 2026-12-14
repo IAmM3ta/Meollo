@@ -1762,7 +1762,7 @@
         body: "<p>Meollo learns what <strong>your</strong> cat's meows mean, then says it out loud.</p><p>It takes about two minutes to teach it the basics.</p>" },
       { emoji: "🎤", title: "1. Teach it",
         body: "<p>Tap the big <strong>Listen</strong> button and hold your phone near your cat. When a meow is caught, tap what it meant: <em>Hungry</em>, <em>Let me outside</em>, and so on.</p><p>About 5 meows per meaning works best. Your phone will ask to use the microphone. Tap <strong>Allow</strong>.</p>" },
-      { emoji: "🗣️", title: "2. Translate",
+      { banner: "assets/step-translate.jpg", bannerAlt: "Meollo kitten points at an empty bowl: MEOW! MRROW! translates to fEeD mE, hOoMaN!", title: "2. Translate",
         body: "<p>Switch to <strong>2. Translate</strong>. Now when your cat meows, Meollo picks the closest meaning and speaks it. Choose a voice at the top: Butler, Shakespeare, Sassy Teenager…</p>" },
       { emoji: "🧪", title: "No cat nearby?",
         body: "<p>Tap <strong>Try demo</strong>, then tap the fake meow buttons to see it work. Everything stays on this device. Nothing is uploaded.</p><p>The how to Meollo guide shows example situations.</p>" }
@@ -1775,7 +1775,10 @@
       document.getElementById("onboardCount").textContent = "Step " + (onboardIndex + 1) + " of " + ONBOARD_STEPS.length;
       // Brand kitten image when the step has one, otherwise the step's emoji.
       const iconEl = document.getElementById("onboardEmoji");
-      if (step.image) { iconEl.innerHTML = '<img src="' + step.image + '" alt="" style="width:88px;height:88px;border-radius:20px;object-fit:cover" />'; }
+      if (step.banner) {
+        // Full-width illustration for steps that have one (e.g. the Translate example).
+        iconEl.innerHTML = '<img src="' + step.banner + '" alt="' + (step.bannerAlt || '') + '" style="width:100%;height:auto;border-radius:16px;display:block" />';
+      } else if (step.image) { iconEl.innerHTML = '<img src="' + step.image + '" alt="" style="width:88px;height:88px;border-radius:20px;object-fit:cover" />'; }
       else { iconEl.textContent = step.emoji; }
       document.getElementById("onboardTitle").textContent = step.title;
       document.getElementById("onboardBody").innerHTML = step.body;
