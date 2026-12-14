@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#121620" />
-  <title>How to use Meollo — Safety &amp; Translation Card</title>
-  <meta name="description" content="A seat-back safety card for talking with your cat. How to use Meollo, the Universal Cat Translator." />
-  <meta property="og:title" content="How to use Meollo — Safety &amp; Translation Card" />
+  <title>Meollo — How to use</title>
+  <meta name="description" content="How to use Meollo, the Universal Cat Translator." />
+  <meta property="og:title" content="Meollo — How to use" />
   <meta property="og:image" content="https://iamm3ta.github.io/Meollo/assets/guide/panel-1-zoomies.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
@@ -16,7 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <style>
     /* ========================================================================
-       MEOLLO GUIDE — airline seat-back safety card styling.
+       MEOLLO "How to use" page — numbered instruction-panel styling.
        Plain CSS on purpose: no build step, no CDN needed beyond the fonts.
        Palette (matches the app): navy #121620, teal #2dd4bf, orange #fb923c, cream #f5efe3.
        ======================================================================== */
@@ -53,7 +53,7 @@
     .btn:active { transform: scale(.98); }
     .btn.ghost { background: transparent; color: var(--cream); border: 2px solid var(--cream); }
 
-    /* ---- Card header: the "safety card" title band ---- */
+    /* ---- Header: title band ---- */
     .hero { margin: 20px 0 8px; border: 3px solid var(--cream); border-radius: 22px; overflow: hidden; background: var(--navy-2); }
     .hero-band { background: var(--orange); color: #1a1208; font: 700 12px Inter, sans-serif; letter-spacing: .16em; text-transform: uppercase; padding: 8px 16px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .hero-body { padding: 22px 18px 24px; display: grid; gap: 18px; align-items: center; }
@@ -70,7 +70,7 @@
     .section-title .bar { flex: 1; height: 4px; background: repeating-linear-gradient(90deg, var(--teal) 0 14px, transparent 14px 22px); border-radius: 2px; }
     .lede { color: var(--muted); margin: 4px 0 16px; }
 
-    /* ---- Comic panels: numbered, bordered, bold captions ---- */
+    /* ---- Illustrated panels: numbered, bordered, bold captions ---- */
     .panels { display: grid; gap: 18px; grid-template-columns: 1fr; }
     @media (min-width: 720px) { .panels { grid-template-columns: 1fr 1fr; } }
     .panel { background: var(--navy-2); border: 3px solid var(--cream); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -125,23 +125,23 @@
   </header>
 
   <main class="wrap">
-    <!-- ===== Title card ===== -->
+    <!-- ===== Title block ===== -->
     <div class="hero">
-      <div class="hero-band"><span>Safety &amp; Translation Information</span><span>Seat: any sofa</span></div>
+      <div class="hero-band"><span>Instructions</span><span>Meollo</span></div>
       <div class="hero-body">
         <div>
           <h1>How to use <span>Meollo</span></h1>
-          <p>Please read this card before your cat speaks. Meollo listens to your cat, learns what each meow means <em>to you</em>, and says it out loud. Everything stays on your phone.</p>
-          <p style="margin-top:16px"><a class="btn" href="#steps">Skip to the real steps ↓</a></p>
+          <p>Please read these instructions before you begin. Meollo listens to your cat, learns what each meow means <em>to you</em>, and says it out loud. Everything stays on your phone.</p>
+          <p style="margin-top:16px"><a class="btn" href="#steps">Go to the step-by-step instructions ↓</a></p>
         </div>
         <img src="assets/logo.jpg" width="760" height="760" alt="Meollo logo: a kitten in a studded leather jacket inside a glowing audio waveform ring" />
       </div>
     </div>
 
-    <!-- ===== Comic panels ===== -->
+    <!-- ===== Illustrated panels ===== -->
     <section id="panels" aria-labelledby="panels-title">
       <div class="section-title"><h2 id="panels-title">Typical situations</h2><span class="bar"></span></div>
-      <p class="lede">Eight common emergencies, as shown to passengers of every living room. Translations are for entertainment. Mostly.</p>
+      <p class="lede">Eight common situations, with the procedure to follow and the translation Meollo gives.</p>
       <div class="panels">
 
       <!-- Panel 1: 3 a.m. zoomies -->
@@ -151,8 +151,8 @@
           <h3>3 a.m. zoomies</h3>
           <span class="chip">Stay calm</span>
         </div>
-        <img src="assets/guide/panel-1-zoomies.jpg" width="960" height="720" loading="eager" alt="A tired man in bed holds a phone while an orange tabby kitten leaps across the room; a thought bubble shows a lava pool and a crown." />
-        <p class="caption">In the event of zoomies, remain seated. Do not make eye contact. Open Meollo.</p>
+        <img src="assets/guide/panel-1-zoomies.jpg" width="960" height="720" loading="eager" alt="At night, a tired man in bed holds a phone while a tabby kitten in a black studded leather jacket leaps across the room; a thought bubble shows a lava pool and a crown." />
+        <p class="caption">In the event of zoomies, remain seated. Open Meollo. Tap Listen.</p>
         <p class="translation"><span class="label">Translation</span>“The floor is lava and I am its king.”</p>
         <p class="appnote">Tagged as <b>Play / Attention</b>.</p>
       </article>
@@ -164,9 +164,9 @@
           <h3>The “empty” bowl</h3>
           <span class="chip">Check bowl</span>
         </div>
-        <img src="assets/guide/panel-2-bowl.jpg" width="960" height="720" loading="eager" alt="A kitten stares sadly beside a bowl that is clearly half full while a man raises one eyebrow." />
-        <p class="caption">Bowl may appear empty from the cat's seat. Verify before panicking.</p>
-        <p class="translation"><span class="label">Translation</span>“This bowl is a void. Fill the void.” <em>(Bowl is 50% full. Cat is 100% dramatic.)</em></p>
+        <img src="assets/guide/panel-2-bowl.jpg" width="960" height="720" loading="eager" alt="A tabby kitten in a black studded leather jacket sits beside a bowl that is half full while a man holds a phone." />
+        <p class="caption">Check the bowl. If the cat meows, open Meollo and tap Listen.</p>
+        <p class="translation"><span class="label">Translation</span>“This bowl is a void. Fill the void.”</p>
         <p class="appnote">Tagged as <b>Hungry / Feed Me</b>.</p>
       </article>
 
@@ -177,9 +177,9 @@
           <h3>The glass at the edge</h3>
           <span class="chip">Do not reach</span>
         </div>
-        <img src="assets/guide/panel-3-glass.jpg" width="960" height="720" loading="lazy" alt="A kitten maintains eye contact with a man while pushing a glass of water off a small table." />
-        <p class="caption">Maintain eye contact with the cat. Do not reach for the glass. It is already gone.</p>
-        <p class="translation"><span class="label">Translation</span>“Watch this.” <em>(Gravity: still working.)</em></p>
+        <img src="assets/guide/panel-3-glass.jpg" width="960" height="720" loading="lazy" alt="A tabby kitten in a black studded leather jacket looks at a man while pushing a glass of water off a small table." />
+        <p class="caption">If a glass is at the edge of a table, keep clear. Open Meollo. Tap Listen.</p>
+        <p class="translation"><span class="label">Translation</span>“Watch this.”</p>
         <p class="appnote">Tagged as <b>Play / Attention</b> (or a custom tag: <b>Gravity test</b>).</p>
       </article>
 
@@ -190,10 +190,10 @@
           <h3>The door paradox</h3>
           <span class="chip">Door open</span>
         </div>
-        <img src="assets/guide/panel-4-door.jpg" width="960" height="720" loading="lazy" alt="A man shrugs holding a phone while a kitten sits in an open doorway, refusing to go outside." />
-        <p class="caption">If cat requests exit, open door. If cat declines exit, do not close door. Do not ask questions.</p>
+        <img src="assets/guide/panel-4-door.jpg" width="960" height="720" loading="lazy" alt="A man shrugs while holding a phone, and a tabby kitten in a black studded leather jacket sits in an open doorway." />
+        <p class="caption">If the cat requests exit, open the door. If the cat declines exit, leave the door open. Open Meollo. Tap Listen.</p>
         <p class="translation"><span class="label">Translation</span>“Open the door.” … “Actually, the outside is overrated.” … “Open it again.”</p>
-        <p class="appnote">Tagged as <b>Let Me Outside</b>. Confidence: very high. Follow-through: none.</p>
+        <p class="appnote">Tagged as <b>Let Me Outside</b>.</p>
       </article>
 
       <!-- Panel 5: Teach it a new meow -->
@@ -203,21 +203,21 @@
           <h3>Teach it a new meow</h3>
           <span class="chip">Teach</span>
         </div>
-        <img src="assets/guide/panel-5-teach.jpg" width="960" height="720" loading="lazy" alt="A man on a sofa holds a phone near a meowing kitten and taps a tag button." />
+        <img src="assets/guide/panel-5-teach.jpg" width="960" height="720" loading="lazy" alt="A man on a sofa holds a phone near a meowing tabby kitten in a black studded leather jacket and taps a tag button." />
         <p class="caption">Hold phone close. Wait for the meow. Tap what it meant. Repeat ~5 times per meaning.</p>
-        <p class="translation"><span class="label">Translation</span>New meow learned. The app now speaks fluent <em>this one specific cat</em>.</p>
+        <p class="translation"><span class="label">Translation</span>New meow saved.</p>
         <p class="appnote">Use <b>Save Tag</b> for custom meanings like <b>Treats!</b>.</p>
       </article>
 
-      <!-- Panel 6: Select dramatic voice -->
+      <!-- Panel 6: Select the Shakespeare voice -->
       <article class="panel" id="panel-6">
         <div class="panel-head">
           <span class="num" aria-hidden="true">6</span>
-          <h3>Select dramatic voice</h3>
+          <h3>Select the Shakespeare voice</h3>
           <span class="chip">Optional</span>
         </div>
-        <img src="assets/guide/panel-6-shakespeare.jpg" width="960" height="720" loading="lazy" alt="A kitten in a ruffled collar and feathered cap performs dramatically on a trunk while a man claps." />
-        <p class="caption">For maximum gravitas, select the Shakespearean Actor. Applause is optional but encouraged.</p>
+        <img src="assets/guide/panel-6-shakespeare.jpg" width="960" height="720" loading="lazy" alt="A tabby kitten in a black studded leather jacket stands on a trunk on a stage with orange curtains while a man in a theatre seat claps." />
+        <p class="caption">Open the Voice menu. Select the Shakespearean Actor.</p>
         <p class="translation"><span class="label">Translation</span>“O human! My stomach wails a tragic sonnet of starvation! Bring forth the feast!”</p>
         <p class="appnote">Pick it under <b>Voice</b> at the top of the app.</p>
       </article>
@@ -229,10 +229,10 @@
           <h3>In case of hairball</h3>
           <span class="chip">Brace</span>
         </div>
-        <img src="assets/guide/panel-7-hairball.jpg" width="960" height="720" loading="lazy" alt="A man crouches in a brace position beside a sofa while a hunched kitten is about to cough up a hairball." />
-        <p class="caption">Assume the brace position. Head down, hands over head. Remove rugs from the flight path.</p>
-        <p class="translation"><span class="label">Translation</span>“Hrrk.” <em>(No translation available. Please relocate the rug.)</em></p>
-        <p class="appnote">Meollo cannot help here. Nobody can.</p>
+        <img src="assets/guide/panel-7-hairball.jpg" width="960" height="720" loading="lazy" alt="A man crouches with his hands over his head beside a sofa while a tabby kitten in a black studded leather jacket lowers its head." />
+        <p class="caption">In case of hairball, assume the brace position. Head down, hands over head. Move rugs out of the way.</p>
+        <p class="translation"><span class="label">Translation</span>“Hrrk.”</p>
+        <p class="appnote">Meollo does not translate this sound.</p>
       </article>
 
       <!-- Panel 8: In case of purr -->
@@ -242,17 +242,17 @@
           <h3>In case of purr</h3>
           <span class="chip">No action</span>
         </div>
-        <img src="assets/guide/panel-8-purr.jpg" width="960" height="720" loading="lazy" alt="A man relaxes on a sofa with a kitten purring on his chest, a check mark in the corner." />
-        <p class="caption">No action required. Remain seated. You have already won.</p>
-        <p class="translation"><span class="label">Translation</span>“…”  <em>(Purring needs no translation.)</em></p>
-        <p class="appnote">Put the phone down. Seriously.</p>
+        <img src="assets/guide/panel-8-purr.jpg" width="960" height="720" loading="lazy" alt="A man relaxes on a sofa with a tabby kitten in a black studded leather jacket resting on his chest, a check mark in the corner." />
+        <p class="caption">In case of purr, no action is required. Remain seated.</p>
+        <p class="translation"><span class="label">Translation</span>“… (no translation required)”</p>
+        <p class="appnote">No tag is needed.</p>
       </article>
       </div>
     </section>
 
     <!-- ===== Real step-by-step ===== -->
     <section id="steps" aria-labelledby="steps-title">
-      <div class="section-title"><h2 id="steps-title">The real instructions</h2><span class="bar"></span></div>
+      <div class="section-title"><h2 id="steps-title">Step-by-step instructions</h2><span class="bar"></span></div>
       <p class="lede">Five steps. No cat nearby? Use <b>Try demo</b> or the <b>fake meow</b> buttons in the app to practise.</p>
       <ol class="steps">
 
@@ -283,14 +283,14 @@
         <li class="step">
           <span class="step-n">5</span>
           <span class="step-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 18h8l10-8v28l-10-8H6z"/><path d="M32 16a12 12 0 0 1 0 16M38 10a20 20 0 0 1 0 28"/></svg></span>
-          <div><h3>Pick a voice</h3><p>Choose <b>Butler</b>, <b>Narrator</b>, <b>Shakespeare</b> or <b>Sassy Teenager</b> under <b>Voice</b>. Tap <b>Hear it</b> to preview.</p></div>
+          <div><h3>Pick a voice</h3><p>Choose <b>Butler</b>, <b>Narrator</b>, <b>Shakespeare</b> or <b>Teenager</b> under <b>Voice</b>. Tap <b>Hear it</b> to preview.</p></div>
         </li>
       </ol>
     </section>
 
     <!-- ===== Tips ===== -->
     <section id="tips" aria-labelledby="tips-title">
-      <div class="section-title"><h2 id="tips-title">Tips for a smooth flight</h2><span class="bar"></span></div>
+      <div class="section-title"><h2 id="tips-title">Tips</h2><span class="bar"></span></div>
       <div class="tips">
         <div class="tip"><h3>Quiet room</h3><p>TVs, fans and chatty humans confuse the microphone. If it hears too much, raise <b>Mic sensitivity</b>. If it misses meows, lower it.</p></div>
         <div class="tip"><h3>Phone close to cat</h3><p>About a foot (30&nbsp;cm) away is ideal. Face the microphone at the cat, not at the ceiling.</p></div>
@@ -308,7 +308,7 @@
       </details>
       <details>
         <summary>Is it really translating cat language?</summary>
-        <div class="answer">It is a teachable translator. It compares each new meow (pitch, length, contour, brightness) to the ones <b>you</b> tagged and picks the closest match. It knows only what you teach it, so it is for fun and for getting to know <b>your</b> cat. It is not a scientific cat dictionary.</div>
+        <div class="answer">It is a teachable translator. It compares each new meow (pitch, length, contour, brightness) to the ones <b>you</b> tagged and picks the closest match. It knows only what you teach it, so it is a way to get to know <b>your</b> cat. It is not a scientific cat dictionary.</div>
       </details>
       <details>
         <summary>It says the wrong thing.</summary>
@@ -326,10 +326,10 @@
 
     <div class="cta">
       <a class="btn" href="./">← Back to app</a>
-      <a class="btn ghost" href="#panels">Read the comic again</a>
+      <a class="btn ghost" href="#panels">Read the how to Meollo guide again</a>
     </div>
   </main>
 
-  <footer>Meollo · Universal Cat Translator · No cats were harmed in the making of this card.</footer>
+  <footer>Meollo · Universal Cat Translator</footer>
 </body>
 </html>
