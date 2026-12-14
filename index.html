@@ -65,6 +65,47 @@
   </style>
 </head>
 <body class="bg-stone-950 text-stone-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200 pb-12">
+  <!-- ===== Launch splash =====
+       Shows the Meollo logo and plays assets/launch.m4a (3.4 s) on launch.
+       Browsers (iOS Safari especially) block audio until the user interacts,
+       so we try to autoplay first; if that is refused, the splash waits for a
+       tap, which plays the sound and also counts as the gesture that lets the
+       app's microphone / Web Audio features start later. -->
+  <div id="launch-splash" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#121620;cursor:pointer;transition:opacity .6s ease">
+    <img src="assets/logo.jpg" alt="Meollo — Universal Cat Translator" style="width:min(80vw,460px);height:auto;border-radius:24px" />
+    <p id="launch-hint" style="margin-top:20px;color:#a8a29e;font:500 14px Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:0;transition:opacity .4s">Tap to enter</p>
+  </div>
+  <audio id="launch-sound" src="assets/launch.m4a" preload="auto" playsinline></audio>
+  <script>
+    (function () {
+      var splash = document.getElementById('launch-splash');
+      var hint = document.getElementById('launch-hint');
+      var sound = document.getElementById('launch-sound');
+      var done = false;
+      // Fade the splash out and remove it once the sound has finished.
+      function close() {
+        if (done) return; done = true;
+        splash.style.opacity = '0';
+        setTimeout(function () { splash.remove(); }, 650);
+      }
+      // Play the sound, then close the splash when it ends (or after 3.6 s as a fallback).
+      function playAndClose() {
+        hint.style.opacity = '0';
+        var p = sound.play();
+        if (p && p.catch) p.catch(function () {});
+        sound.onended = close;
+        setTimeout(close, 3600);
+      }
+      // 1) Try to autoplay right away (works on desktop browsers that allow it).
+      var attempt = sound.play();
+      if (attempt && attempt.then) {
+        attempt.then(function () { sound.onended = close; setTimeout(close, 3600); })
+               .catch(function () { hint.style.opacity = '1'; }); // 2) Blocked: wait for a tap.
+      } else { hint.style.opacity = '1'; }
+      splash.addEventListener('click', function () { if (sound.paused) playAndClose(); else close(); });
+    })();
+  </script>
+
 
   <!-- Top Navigation & Cat/Owner Setup Header -->
   <header class="border-b border-stone-800/80 bg-stone-900/90 backdrop-blur-md sticky top-0 z-30">

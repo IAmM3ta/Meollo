@@ -6,6 +6,8 @@
 
 ## ✨ Features
 
+- **Launch splash:** the logo appears with a short launch sound (`assets/launch.m4a`). Browsers block sound before the first tap, so the splash plays it on tap when autoplay is refused.
+
 * **Real-Time Web Audio Analyzer:** Uses the browser's `AudioContext` and `AnalyserNode` to capture ambient microphone audio, track RMS volume against an adjustable trigger gate, and render a live frequency/waveform visualizer.
 * **Acoustic Feature Extraction:** Measures fundamental pitch contour ($F_0$), duration, spectral centroid (brightness), and pitch slope to build a personalized acoustic signature for each vocalization.
 * **Interactive Training & Similarity Matching:** Tag incoming meows (*Hungry*, *Let Me Outside*, *Clean Litter Box*, *Want Attention*, or custom intents) to build a local vector store (`localStorage`) and match future vocalizations via weighted Euclidean/cosine distance.
