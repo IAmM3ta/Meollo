@@ -79,11 +79,11 @@ Open **<https://iamm3ta.github.io/Meollo/>** in Safari on iPhone, or in Chrome, 
 ### Run it locally
 Meollo is plain HTML, CSS and JavaScript, with no build step:
 
-`~bash
+```bash
 git clone https://github.com/IAmM3ta/Meollo.git
 cd Meollo
 python3 -m http.server 8080     # or: npx serve .
-`~
+```
 
 Then open <http://localhost:8080>.
 
@@ -111,7 +111,7 @@ All audio processing happens in the browser, in `js/meollo-engine.js` and the au
 
 ### Pipeline
 
-`~mermaid
+```mermaid
 flowchart LR
   MIC["Microphone<br/>(44.1 / 48 kHz)"] --> HP["High-pass<br/>150 Hz"] --> LP["Low-pass<br/>4 kHz"]
   LP --> AN["AnalyserNode<br/>live mel spectrogram"]
@@ -130,7 +130,7 @@ flowchart LR
   OUT -- no --> UNK["Unknown meow<br/>one-tap teach"]
   SAY --> HIST["Meow history<br/>IndexedDB, last 50"]
   UNK --> HIST
-`~
+```
 
 ### 1. Clean up the input
 - The microphone signal passes through two `BiquadFilterNode`s: a **high-pass at 150 Hz** and a **low-pass at 4 kHz** (Q = 0.707). This removes low rumble, handling thumps and hiss, and keeps the range where cats' voices and their first resonances live.
@@ -225,7 +225,7 @@ Migration can run more than once safely: any old sample not yet in IndexedDB is 
 
 ## 📁 Project structure
 
-`~text
+```text
 Meollo/
 ├── index.html            # Single-page app: UI, onboarding, audio graph, synthesizer, voices, storage
 ├── js/
@@ -245,26 +245,26 @@ Meollo/
 ├── README.md
 ├── LICENSE               # MIT License, © 2026 Memetic Media
 └── .nojekyll             # Serve files as-is on GitHub Pages
-`~
+```
 
 ## 🧪 Running the tests
 
 **Engine unit tests (Node):**
 
-`~bash
+```bash
 npm install meyda@5.6.3
 node test/engine.test.js
-`~
+```
 
 These cover resampling, the endpoint detector, loudness invariance, kNN accuracy, Unknown rejection of non-meows, the time prior, prototypes, legacy matching, repeat suppression and WAV round-trips (15 checks).
 
 **Headless browser test (Playwright + Chrome):**
 
-`~bash
+```bash
 npm install playwright-core          # uses /usr/bin/google-chrome, or edit the path in the file
 python3 -m http.server 8765 &
 node test/e2e.mjs http://localhost:8765/
-`~
+```
 
 These cover migration of old samples, the demo, classification of fake meows, repeat suppression, Unknown and one-tap teach, the top-3 list, history (clips, confirm, correct, replay, 50-entry cap), the spectrogram, the two-tap reset, teaching from scratch, the microphone path and phone layout (22 checks).
 
