@@ -556,7 +556,8 @@
         <span id="onboardCount" class="text-xs font-bold uppercase tracking-wider text-amber-400">Step 1 of 4</span>
         <button id="onboardSkip" type="button" class="min-h-[44px] px-3 -mr-3 text-sm text-stone-400 hover:text-stone-200">Skip</button>
       </div>
-      <div id="onboardEmoji" class="text-5xl mb-2" aria-hidden="true">🐱</div>
+      <!-- Onboarding step icon: brand kitten image for "Meet Meollo", emoji for other steps -->
+      <div id="onboardEmoji" class="text-5xl mb-2" aria-hidden="true"><img src="assets/kitten.jpg" alt="" style="width:88px;height:88px;border-radius:20px;object-fit:cover" /></div>
       <h2 id="onboardTitle" class="font-display font-bold text-2xl text-white mb-2"></h2>
       <div id="onboardBody" class="text-sm text-stone-300 leading-relaxed space-y-2 min-h-[110px]"></div>
       <div class="flex items-center justify-center gap-2 my-4" id="onboardDots" aria-hidden="true"></div>
@@ -1757,7 +1758,7 @@
 
     // --- Onboarding (first-run intro, 4 steps) ---
     const ONBOARD_STEPS = [
-      { emoji: "🐱", title: "Meet Meollo",
+      { image: "assets/kitten.jpg", title: "Meet Meollo",
         body: "<p>Meollo learns what <strong>your</strong> cat's meows mean, then says it out loud.</p><p>It takes about two minutes to teach it the basics.</p>" },
       { emoji: "🎤", title: "1. Teach it",
         body: "<p>Tap the big <strong>Listen</strong> button and hold your phone near your cat. When a meow is caught, tap what it meant: <em>Hungry</em>, <em>Let me outside</em>, and so on.</p><p>About 5 meows per meaning works best. Your phone will ask to use the microphone. Tap <strong>Allow</strong>.</p>" },
@@ -1772,7 +1773,10 @@
       const step = ONBOARD_STEPS[onboardIndex];
       const last = onboardIndex === ONBOARD_STEPS.length - 1;
       document.getElementById("onboardCount").textContent = "Step " + (onboardIndex + 1) + " of " + ONBOARD_STEPS.length;
-      document.getElementById("onboardEmoji").textContent = step.emoji;
+      // Brand kitten image when the step has one, otherwise the step's emoji.
+      const iconEl = document.getElementById("onboardEmoji");
+      if (step.image) { iconEl.innerHTML = '<img src="' + step.image + '" alt="" style="width:88px;height:88px;border-radius:20px;object-fit:cover" />'; }
+      else { iconEl.textContent = step.emoji; }
       document.getElementById("onboardTitle").textContent = step.title;
       document.getElementById("onboardBody").innerHTML = step.body;
       document.getElementById("onboardDots").innerHTML = ONBOARD_STEPS.map(function (_, i) {
