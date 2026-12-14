@@ -244,7 +244,7 @@
             <label for="thresholdSlider" class="text-xs text-stone-400 font-medium" title="Raise it if background noise sets it off. Lower it if it misses meows.">Mic sensitivity:</label>
             <input id="thresholdSlider" type="range" min="0.02" max="0.35" step="0.01" value="0.08"
               class="w-24 h-8 accent-amber-500 cursor-pointer" title="Raise it if background noise sets it off. Lower it if it misses meows." />
-            <span id="thresholdVal" class="text-xs font-mono text-amber-400 w-8">8%</span>
+            <span id="thresholdVal" class="text-xs font-mono text-amber-400 w-12">+0 dB</span>
           </div>
         </div>
 
@@ -522,6 +522,12 @@
                 <span>🔊 Replay Voice</span>
               </button>
             </div>
+
+            <!-- Unknown meow: one-tap "teach this as…" -->
+            <div id="unknownTeachRow" class="hidden mt-3">
+              <p class="text-xs text-stone-300 mb-2">Teach this as…</p>
+              <div id="unknownTeachChips" class="flex flex-wrap gap-2"></div>
+            </div>
           </div>
         </div>
 
@@ -569,6 +575,9 @@
     </div>
   </div>
 
+  <!-- Listening engine: Meyda (pinned) for MFCC & spectral features, then Meollo's own engine. -->
+  <script src="https://cdn.jsdelivr.net/npm/meyda@5.6.3/dist/web/meyda.min.js"></script>
+  <script src="js/meollo-engine.js"></script>
   <script>
     /**
      * ============================================================================
@@ -582,7 +591,7 @@
      * ============================================================================
      */
 
-    // --- 1. VOICE PERSONAS VOICE PERSONAS & COMEDIC PHRASE TEMPLATES PHRASE TEMPLATES ---
+    // --- 1. VOICE PERSONAS & PHRASE TEMPLATES ---
     const PERSONAS = {
       narrator: {
         name: "The Distinguished Narrator",
@@ -749,15 +758,6 @@
     let micStream = null;
     let isMicActive = false;
     let animFrameId = null;
-    let sensitivityThreshold = 0.08;
-
-    // Vocalization Segmentation Buffer
-    let isVocalizing = false;
-    let vocalStartTime = 0;
-    let silenceStartTime = 0;
-    let framePitchSamples = [];
-    let frameCentroidSamples = [];
-    let frameRmsSamples = [];
 
     // --- 3. INITIALIZATION & PERSISTENCE ---
     function loadState() {
@@ -775,7 +775,9 @@
 
     function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        // Once IndexedDB holds the samples, localStorage keeps settings only.
+        const toSave = storageReady ? { ...appState, samples: [] } : appState;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       } catch (err) {
         console.warn("Could not save Meollo profile:", err);
       }
@@ -822,6 +824,99 @@
         toast.classList.add("opacity-0", "translate-y-2");
         setTimeout(() => toast.remove(), 300);
       }, 3400);
+    }
+
+    // --- 3b. SAMPLE STORE (IndexedDB) & MIGRATION ---
+    // Labeled meows live in IndexedDB ("meollo" database, "samples" store) with their intent,
+    // timestamp, featureVersion, embedding, the 5 legacy numbers, and the short 16 kHz WAV clip.
+    // Keeping the raw clip means a future feature version can recompute embeddings.
+    // localStorage keeps only settings once IndexedDB works. If IndexedDB is unavailable
+    // (some private modes), everything falls back to localStorage exactly as before.
+    //
+    // Migration (no data loss): samples found in localStorage from older versions are
+    //   1. copied verbatim into localStorage key "meollo_samples_backup_v1" (never auto-deleted),
+    //   2. written to IndexedDB marked featureVersion 1 (the "legacy" vector space),
+    //   3. kept and matched with the original 5-number maths alongside new samples.
+    const LEGACY_BACKUP_KEY = "meollo_samples_backup_v1";
+    let storageReady = false;
+    const Store = {
+      db: null,
+      open() {
+        return new Promise((resolve) => {
+          if (!window.indexedDB) return resolve(false);
+          let req;
+          try { req = indexedDB.open("meollo", 1); } catch (e) { return resolve(false); }
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains("samples")) db.createObjectStore("samples", { keyPath: "id" });
+            if (!db.objectStoreNames.contains("history")) db.createObjectStore("history", { keyPath: "id" });
+          };
+          req.onsuccess = () => { this.db = req.result; resolve(true); };
+          req.onerror = () => resolve(false);
+          req.onblocked = () => resolve(false);
+        });
+      },
+      _tx(store, mode, fn) {
+        return new Promise((resolve, reject) => {
+          const t = this.db.transaction(store, mode);
+          const r = fn(t.objectStore(store));
+          t.oncomplete = () => resolve(r ? r.result : undefined);
+          t.onerror = () => reject(t.error);
+          t.onabort = () => reject(t.error);
+        });
+      },
+      put(store, obj) { return this._tx(store, "readwrite", os => os.put(obj)); },
+      del(store, id) { return this._tx(store, "readwrite", os => os.delete(id)); },
+      clear(store) { return this._tx(store, "readwrite", os => os.clear()); },
+      all(store) { return this._tx(store, "readonly", os => os.getAll()); }
+    };
+
+    function stripClip(row) {
+      const { clip, ...meta } = row;
+      return meta;
+    }
+
+    /** Saves one sample (+ optional 16 kHz clip as a WAV Blob) to IndexedDB. */
+    async function persistSample(sample, clip) {
+      if (!storageReady) return;
+      const wav = clip ? ENGINE.encodeWav16(clip, ENGINE.SR) : null;
+      try {
+        await Store.put("samples", { ...sample, clip: wav ? new Blob([wav], { type: "audio/wav" }) : null });
+      } catch (err) {
+        // Some older Safari builds cannot store Blobs; an ArrayBuffer always works.
+        try { await Store.put("samples", { ...sample, clip: wav }); }
+        catch (err2) { console.warn("Could not store sample in IndexedDB:", err2); }
+      }
+    }
+
+    async function deleteStoredSample(id) {
+      if (!storageReady) return;
+      try { await Store.del("samples", id); } catch (err) { console.warn("Could not delete stored sample:", err); }
+    }
+
+    /** Opens IndexedDB, migrates any localStorage samples into it, then loads everything. */
+    async function initStorage() {
+      if (!(await Store.open())) return; // stay on localStorage
+      try {
+        const lsSamples = Array.isArray(appState.samples) ? appState.samples.slice() : [];
+        if (lsSamples.length && !localStorage.getItem(LEGACY_BACKUP_KEY)) {
+          localStorage.setItem(LEGACY_BACKUP_KEY, JSON.stringify(lsSamples));
+        }
+        const existing = await Store.all("samples");
+        const have = new Set(existing.map(r => r.id));
+        for (const s of lsSamples) {
+          if (have.has(s.id)) continue;
+          await Store.put("samples", { ...s, featureVersion: s.featureVersion || 1 });
+        }
+        const rows = await Store.all("samples");
+        appState.samples = rows.map(stripClip).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        appState.storageMigrated = true;
+        storageReady = true;
+        saveState(); // from now on localStorage holds settings only
+      } catch (err) {
+        storageReady = false;
+        console.warn("IndexedDB unavailable, keeping samples in localStorage:", err);
+      }
     }
 
     // --- 4. WEB SPEECH SYNTHESIS (TTS) ---
@@ -880,23 +975,145 @@
         .replace(/\{intent\}/g, intentLabel.toLowerCase());
     }
 
-    // --- 5. WEB AUDIO API: ANALYZER, SEGMENTER & FEATURE EXTRACTOR ---
+    // --- 5. LISTENING ENGINE: AUDIO GRAPH, ENDPOINT DETECTOR & FEATURE PIPELINE ---
+    // The heavy lifting lives in js/meollo-engine.js (window.MeolloEngine) so it can be
+    // unit-tested in node. This section only wires the browser audio graph to it:
+    //
+    //   mic ─▶ highpass 150 Hz ─▶ lowpass 4 kHz ─┬─▶ AnalyserNode (drawing only)
+    //                                            └─▶ capture node (AudioWorklet from a Blob URL,
+    //                                                 or ScriptProcessor on older browsers)
+    //   capture chunks ─▶ StreamResampler (device rate ─▶ 16 kHz) ─▶ EndpointDetector
+    //   each detected meow ─▶ extractEventFeatures (Meyda MFCC + deltas, centroid, RMS,
+    //                         flatness, pitch contour) ─▶ matching (section 7)
+    //
+    // Fake meows are synthesized twice with identical random variation: once audibly on the
+    // live context, and once in an OfflineAudioContext through the same band-pass filters.
+    // The offline copy goes through a fresh EndpointDetector and the exact same feature
+    // pipeline, so the demo tests the real engine rather than canned numbers.
+    const ENGINE = window.MeolloEngine;
+    const REJECT_SIM = 0.4;        // cosine similarity below which a meow is "Unknown"
+    const LEGACY_REJECT = 0.3;     // same idea for the older 5-number samples (lenient: they were measured
+                                   // by the old analyser, so the new pipeline's numbers drift a little)
+    let bandIn = null, bandOut = null;          // highpass / lowpass pair in front of detection
+    let micSource = null, captureNode = null, captureSink = null;
+    let resampler = null, detector = null;
+    let detectorOffsetDb = 0;      // set by the sensitivity slider (dB above the noise floor)
+    let selfOutputUntil = 0;       // performance.now() until which our own speaker may leak into the mic
+    let capturing = false;         // true while a meow is in progress (drives the badge and colors)
+    let lastEvent = null;          // the last analysed meow: { id, embedding, legacy, clip, melFrames, time, source }
+    let lastTrigger = null;        // { intentKey, time } of the last meaning spoken aloud (repeat suppression)
+    let speechUnlocked = false;
+    let workletModuleLoaded = false;
+
+    function newId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    }
+
+    /**
+     * Creates / resumes the AudioContext. MUST be called synchronously inside a tap handler:
+     * iOS Safari only lets audio (and speech) start from inside a user gesture.
+     */
     function ensureAudioContext() {
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioContextClass();
+        // iOS unlock: play one silent sample inside the gesture.
+        try {
+          const b = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+          const s = audioCtx.createBufferSource();
+          s.buffer = b; s.connect(audioCtx.destination); s.start(0);
+        } catch (e) { /* harmless */ }
       }
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
+      if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
       if (!analyser) {
+        // Band-pass in front of detection: cat fundamentals and their first formants live
+        // between ~150 Hz and 4 kHz; this removes HVAC rumble, handling noise and hiss.
+        bandIn = audioCtx.createBiquadFilter();
+        bandIn.type = "highpass"; bandIn.frequency.value = 150; bandIn.Q.value = 0.707;
+        bandOut = audioCtx.createBiquadFilter();
+        bandOut.type = "lowpass"; bandOut.frequency.value = 4000; bandOut.Q.value = 0.707;
         analyser = audioCtx.createAnalyser();
         analyser.fftSize = 2048;
-        analyser.smoothingTimeConstant = 0.8;
+        analyser.smoothingTimeConstant = 0.6;
+        bandIn.connect(bandOut);
+        bandOut.connect(analyser);
       }
-      if (!animFrameId) {
-        startVisualizerLoop();
+      unlockSpeech();
+      if (!animFrameId) startVisualizerLoop();
+    }
+
+    /** iOS: the first speechSynthesis.speak() must happen in a gesture; later async ones then work. */
+    function unlockSpeech() {
+      if (speechUnlocked || !("speechSynthesis" in window)) return;
+      try {
+        const u = new SpeechSynthesisUtterance(" ");
+        u.volume = 0;
+        window.speechSynthesis.speak(u);
+        speechUnlocked = true;
+      } catch (e) { /* speech not available; translations still show on screen */ }
+    }
+
+    // AudioWorklet processor source, loaded from a Blob URL so the app stays a single static page.
+    // It batches the render quantum (128 samples) into 2048-sample chunks to keep messages cheap.
+    const WORKLET_SRC = [
+      "class MeolloCapture extends AudioWorkletProcessor {",
+      "  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }",
+      "  process(inputs) {",
+      "    const ch = inputs[0] && inputs[0][0];",
+      "    if (ch) for (let i = 0; i < ch.length; i++) {",
+      "      this.buf[this.n++] = ch[i];",
+      "      if (this.n === 2048) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }",
+      "    }",
+      "    return true;",
+      "  }",
+      "}",
+      "registerProcessor('meollo-capture', MeolloCapture);"
+    ].join("\n");
+
+    async function createCaptureNode() {
+      if (audioCtx.audioWorklet && window.AudioWorkletNode) {
+        try {
+          if (!workletModuleLoaded) {
+            const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: "application/javascript" }));
+            await audioCtx.audioWorklet.addModule(url);
+            URL.revokeObjectURL(url);
+            workletModuleLoaded = true;
+          }
+          const node = new AudioWorkletNode(audioCtx, "meollo-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+          node.port.onmessage = (e) => onCaptureChunk(e.data);
+          return node;
+        } catch (err) {
+          console.warn("AudioWorklet unavailable, falling back to ScriptProcessor:", err);
+        }
       }
+      // Fallback for older Safari: deprecated but still widely supported.
+      const sp = audioCtx.createScriptProcessor(2048, 1, 1);
+      sp.onaudioprocess = (e) => onCaptureChunk(e.inputBuffer.getChannelData(0));
+      return sp;
+    }
+
+    /** Every capture chunk: resample to 16 kHz and feed the endpoint detector. */
+    function onCaptureChunk(chunk) {
+      if (!detector || !resampler) return;
+      // Ignore our own speaker output (fake meows, spoken translations) so Meollo
+      // doesn't translate itself. The detector freezes its floor while suppressed.
+      detector.suppressed = performance.now() < selfOutputUntil ||
+        !!(window.speechSynthesis && window.speechSynthesis.speaking);
+      detector.push(resampler.process(chunk));
+    }
+
+    function setCapturing(on) {
+      capturing = on;
+      document.getElementById("capturingBadge").classList.toggle("hidden", !on);
+      if (on) document.getElementById("canvasOverlay").classList.add("hidden");
+    }
+
+    function makeDetector(onEvent) {
+      return new ENGINE.EndpointDetector({
+        offsetDb: detectorOffsetDb,
+        onEvent,
+        onState: (s) => setCapturing(s === "onset")
+      });
     }
 
     async function toggleMicrophone() {
@@ -905,16 +1122,26 @@
         return;
       }
       try {
-        ensureAudioContext();
+        ensureAudioContext(); // synchronous, inside the tap (iOS)
+        if (!ENGINE || !window.Meyda) throw new Error("The listening engine did not load. Check the connection and reload.");
         micStream = await navigator.mediaDevices.getUserMedia({
           audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: false
+            echoCancellation: true,   // keeps the spoken translation out of the mic
+            noiseSuppression: false,  // speech-tuned suppression tends to eat meows
+            autoGainControl: false    // a steady gain keeps the noise floor meaningful
           }
         });
-        const source = audioCtx.createMediaStreamSource(micStream);
-        source.connect(analyser);
+        if (audioCtx.state !== "running") await audioCtx.resume().catch(() => {});
+        micSource = audioCtx.createMediaStreamSource(micStream);
+        micSource.connect(bandIn);
+        captureNode = await createCaptureNode();
+        captureSink = audioCtx.createGain();
+        captureSink.gain.value = 0; // capture node must reach the destination to be pulled, silently
+        bandOut.connect(captureNode);
+        captureNode.connect(captureSink);
+        captureSink.connect(audioCtx.destination);
+        resampler = new ENGINE.StreamResampler(audioCtx.sampleRate, ENGINE.SR);
+        detector = makeDetector((ev) => processEvent(ev, "mic"));
         isMicActive = true;
 
         document.getElementById("micBtnLabel").textContent = "Stop listening";
@@ -926,87 +1153,35 @@
         document.getElementById("canvasOverlay").classList.add("hidden");
         showToast("Microphone on. Meollo is listening for meows.", "success");
       } catch (err) {
-        console.error("Mic access error:", err);
+        console.warn("Mic access error:", err);
+        stopMicrophone();
         showMicHelp(err); // friendly, specific explanation instead of a generic toast
       }
     }
 
     function stopMicrophone() {
+      try { if (micSource) micSource.disconnect(); } catch (e) {}
+      try { if (bandOut && captureNode) bandOut.disconnect(captureNode); } catch (e) {}
+      try { if (captureNode) captureNode.disconnect(); } catch (e) {}
+      if (captureNode && captureNode.port) captureNode.port.onmessage = null;
       if (micStream) {
         micStream.getTracks().forEach(t => t.stop());
         micStream = null;
       }
+      micSource = null; captureNode = null; captureSink = null; detector = null; resampler = null;
       isMicActive = false;
-      isVocalizing = false;
+      setCapturing(false);
       document.getElementById("micBtnLabel").textContent = "Listen to my cat";
       document.getElementById("micToggleBtn").classList.remove("ring-4", "ring-amber-500/40");
       document.getElementById("statusDot").className = "w-2.5 h-2.5 rounded-full bg-stone-600";
       document.getElementById("statusText").textContent = "Not listening — tap the big button below";
-      document.getElementById("capturingBadge").classList.add("hidden");
       updateCoach();
     }
 
     /**
-     * Autocorrelation fundamental pitch detector (Hz)
-     * Tuned for feline fundamental frequencies (180 Hz – 1200 Hz)
-     */
-    function estimatePitchAutocorrelation(timeBuffer, sampleRate) {
-      const size = timeBuffer.length;
-      let rms = 0;
-      for (let i = 0; i < size; i++) {
-        rms += timeBuffer[i] * timeBuffer[i];
-      }
-      rms = Math.sqrt(rms / size);
-      if (rms < 0.015) return null;
-
-      const minPeriod = Math.floor(sampleRate / 1250); // ~1250 Hz max
-      const maxPeriod = Math.floor(sampleRate / 160);  // ~160 Hz min
-      let bestOffset = -1;
-      let bestCorrelation = 0;
-
-      for (let offset = minPeriod; offset <= maxPeriod; offset++) {
-        let correlation = 0;
-        let norm1 = 0;
-        let norm2 = 0;
-        for (let i = 0; i < size - offset; i++) {
-          correlation += timeBuffer[i] * timeBuffer[i + offset];
-          norm1 += timeBuffer[i] * timeBuffer[i];
-          norm2 += timeBuffer[i + offset] * timeBuffer[i + offset];
-        }
-        const denom = Math.sqrt(norm1 * norm2);
-        const normalizedCorr = denom > 0 ? correlation / denom : 0;
-        if (normalizedCorr > bestCorrelation) {
-          bestCorrelation = normalizedCorr;
-          bestOffset = offset;
-        }
-      }
-
-      if (bestCorrelation > 0.65 && bestOffset > 0) {
-        return sampleRate / bestOffset;
-      }
-      return null;
-    }
-
-    /**
-     * Spectral Centroid (brightness/nasality in Hz)
-     */
-    function computeSpectralCentroid(freqData, sampleRate) {
-      let weightedSum = 0;
-      let magnitudeSum = 0;
-      const nyquist = sampleRate / 2;
-      const binCount = freqData.length;
-
-      for (let i = 0; i < binCount; i++) {
-        const mag = freqData[i];
-        const freq = (i / binCount) * nyquist;
-        weightedSum += freq * mag;
-        magnitudeSum += mag;
-      }
-      return magnitudeSum > 0 ? weightedSum / magnitudeSum : 0;
-    }
-
-    /**
-     * Real-Time Visualizer + Automatic Meow Segmenter Loop
+     * Live visualizer (≈30 fps, paused while the page is hidden). Draws the band-passed
+     * input, glows amber while a meow is in progress, and shows the detector's current
+     * adaptive trigger level as a dashed line.
      */
     function startVisualizerLoop() {
       const canvas = document.getElementById("audioCanvas");
@@ -1014,9 +1189,9 @@
 
       function resizeCanvas() {
         const rect = canvas.parentElement.getBoundingClientRect();
-        if (canvas.width !== rect.width || canvas.height !== rect.height) {
-          canvas.width = rect.width;
-          canvas.height = rect.height;
+        if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
+          canvas.width = Math.round(rect.width);
+          canvas.height = Math.round(rect.height);
         }
       }
       window.addEventListener("resize", resizeCanvas);
@@ -1024,248 +1199,236 @@
 
       const timeData = new Float32Array(analyser.fftSize);
       const freqData = new Uint8Array(analyser.frequencyBinCount);
+      let lastDraw = 0;
 
-      function render() {
+      function render(ts) {
         animFrameId = requestAnimationFrame(render);
+        if (document.hidden || ts - lastDraw < 33) return; // ~30 fps keeps phones cool
+        lastDraw = ts;
         resizeCanvas();
 
         const width = canvas.width;
         const height = canvas.height;
         ctx.clearRect(0, 0, width, height);
 
-        // Background subtle grid
         ctx.strokeStyle = "rgba(68, 64, 60, 0.25)";
         ctx.lineWidth = 1;
         for (let y = height * 0.25; y < height; y += height * 0.25) {
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(width, y);
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
         }
 
         analyser.getFloatTimeDomainData(timeData);
         analyser.getByteFrequencyData(freqData);
 
-        // Compute current RMS energy
-        let sumSq = 0;
-        for (let i = 0; i < timeData.length; i++) {
-          sumSq += timeData[i] * timeData[i];
-        }
-        const rms = Math.sqrt(sumSq / timeData.length);
-        const now = performance.now();
-
-        // Segmenter state machine: detect vocalization onset and offset
-        if (rms >= sensitivityThreshold) {
-          silenceStartTime = 0;
-          if (!isVocalizing) {
-            isVocalizing = true;
-            vocalStartTime = now;
-            framePitchSamples = [];
-            frameCentroidSamples = [];
-            frameRmsSamples = [];
-            document.getElementById("capturingBadge").classList.remove("hidden");
-            document.getElementById("canvasOverlay").classList.add("hidden");
-          }
-
-          // Collect frame features
-          const pitch = estimatePitchAutocorrelation(timeData, audioCtx.sampleRate);
-          if (pitch) framePitchSamples.push(pitch);
-          frameCentroidSamples.push(computeSpectralCentroid(freqData, audioCtx.sampleRate));
-          frameRmsSamples.push(rms);
-
-          // Force finalize if vocalization exceeds 2.6 seconds
-          if ((now - vocalStartTime) > 2600) {
-            finalizeVocalizationSegment((now - vocalStartTime) / 1000);
-          }
-        } else if (isVocalizing) {
-          if (!silenceStartTime) {
-            silenceStartTime = now;
-          } else if ((now - silenceStartTime) > 160) {
-            // 160ms trailing silence confirms end of meow
-            const durationSec = (silenceStartTime - vocalStartTime) / 1000;
-            finalizeVocalizationSegment(durationSec);
-          }
-        }
-
-        // Draw Frequency Bars (subtle warm glow)
         const barCount = 48;
         const step = Math.floor((freqData.length * 0.45) / barCount);
         const barWidth = (width / barCount) - 2;
         for (let i = 0; i < barCount; i++) {
           const val = freqData[i * step] / 255;
           const barHeight = val * height * 0.85;
-          ctx.fillStyle = isVocalizing
-            ? `rgba(245, 158, 11, ${0.22 + val * 0.55})`
-            : `rgba(168, 162, 158, ${0.12 + val * 0.25})`;
-          ctx.beginPath();
-          ctx.roundRect(i * (barWidth + 2), height - barHeight, barWidth, barHeight, 4);
-          ctx.fill();
+          ctx.fillStyle = capturing
+            ? "rgba(245, 158, 11, " + (0.22 + val * 0.55) + ")"
+            : "rgba(168, 162, 158, " + (0.12 + val * 0.25) + ")";
+          ctx.fillRect(i * (barWidth + 2), height - barHeight, barWidth, barHeight);
         }
 
-        // Draw Live Waveform Line
-        ctx.lineWidth = isVocalizing ? 2.5 : 1.75;
-        ctx.strokeStyle = isVocalizing ? "#fbbf24" : "#78716c";
+        ctx.lineWidth = capturing ? 2.5 : 1.75;
+        ctx.strokeStyle = capturing ? "#fbbf24" : "#78716c";
         ctx.beginPath();
         const sliceWidth = width / timeData.length;
         let x = 0;
         for (let i = 0; i < timeData.length; i += 4) {
-          const v = timeData[i] * 2.2;
-          const y = (height / 2) + (v * height * 0.45);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          const y = (height / 2) + (timeData[i] * 2.2 * height * 0.45);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
           x += sliceWidth * 4;
         }
         ctx.stroke();
 
-        // Draw Trigger Gate Threshold Line
-        const gateY = height - Math.min(height - 8, (sensitivityThreshold * 2.6) * height);
-        ctx.strokeStyle = "rgba(244, 63, 94, 0.55)";
-        ctx.setLineDash([5, 5]);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(0, gateY);
-        ctx.lineTo(width, gateY);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        // Adaptive trigger level (peak ≈ RMS × √2), drawn on the waveform scale.
+        if (detector) {
+          const gate = Math.min(height / 2 - 4, detector.onThreshold() * 1.414 * 2.2 * height * 0.45);
+          ctx.strokeStyle = "rgba(244, 63, 94, 0.55)";
+          ctx.setLineDash([5, 5]);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(0, height / 2 - gate); ctx.lineTo(width, height / 2 - gate); ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
-
-      render();
+      animFrameId = requestAnimationFrame(render);
     }
 
     /**
-     * Finalizes a captured vocalization segment into a 5D Acoustic Feature Vector
+     * One detected meow (16 kHz samples incl. ~200 ms pre-roll) → features → UI/matching.
+     * @param {object} ev EndpointDetector event
+     * @param {"mic"|"fake"} source
      */
-    function finalizeVocalizationSegment(durationSec) {
-      isVocalizing = false;
-      silenceStartTime = 0;
-      document.getElementById("capturingBadge").classList.add("hidden");
-
-      // Filter out micro-clicks (< 0.22s)
-      if (durationSec < 0.22 || frameRmsSamples.length < 3) {
+    function processEvent(ev, source) {
+      let f;
+      try {
+        f = ENGINE.extractEventFeatures(ev.samples, ev, window.Meyda);
+      } catch (err) {
+        console.warn("Feature extraction failed:", err);
         return;
       }
-
-      // 1. Mean fundamental pitch (Hz)
-      const validPitches = framePitchSamples.length > 0 ? framePitchSamples : [420];
-      const meanPitch = validPitches.reduce((a, b) => a + b, 0) / validPitches.length;
-
-      // 2. Pitch contour slope (difference between end third and start third in Hz)
-      let slope = 0;
-      if (validPitches.length >= 3) {
-        const third = Math.max(1, Math.floor(validPitches.length / 3));
-        const startAvg = validPitches.slice(0, third).reduce((a, b) => a + b, 0) / third;
-        const endAvg = validPitches.slice(-third).reduce((a, b) => a + b, 0) / third;
-        slope = endAvg - startAvg;
-      }
-
-      // 3. Mean Spectral Centroid (brightness/nasality)
-      const meanCentroid = frameCentroidSamples.reduce((a, b) => a + b, 0) / frameCentroidSamples.length;
-
-      // 4. RMS Energy Variance (roughness / trill modulation)
-      const meanRms = frameRmsSamples.reduce((a, b) => a + b, 0) / frameRmsSamples.length;
-      const variance = frameRmsSamples.reduce((acc, v) => acc + Math.pow(v - meanRms, 2), 0) / frameRmsSamples.length;
-      const roughness = Math.sqrt(variance) * 100;
-
-      const features = {
-        pitch: Math.round(meanPitch),
-        slope: Math.round(slope),
-        duration: Number(durationSec.toFixed(2)),
-        centroid: Math.round(meanCentroid),
-        roughness: Number(roughness.toFixed(2))
+      lastEvent = {
+        id: newId(), embedding: Array.from(f.embedding), legacy: f.legacy, clip: ev.samples,
+        melFrames: f.melFrames, time: Date.now(), source
       };
-
-      onMeowCaptured(features);
+      onMeowCaptured(f.legacy);
     }
 
     // --- 6. SYNTHETIC FELINE MEOW GENERATOR (NO-CAT TEST DECK) ---
-    function playSimulatedMeow(type) {
-      ensureAudioContext();
-      const now = audioCtx.currentTime;
+    // Base durations (seconds) of the four test meows, before random variation.
+    const MEOW_BASE_DUR = { chirp: 0.45, demand: 1.45, plea: 1.05, trill: 0.85 };
 
-      // Main vocal cord oscillator + harmonic overtone + nasal formant filter
-      const osc1 = audioCtx.createOscillator();
-      const osc2 = audioCtx.createOscillator();
-      const lfo = audioCtx.createOscillator();
-      const lfoGain = audioCtx.createGain();
-      const formantFilter = audioCtx.createBiquadFilter();
-      const masterGain = audioCtx.createGain();
+    /** Small random variation so repeated fake meows are not bit-identical (like a real cat). */
+    function randJitter() {
+      const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 0.8;
+      return { f: 1 + 0.04 * g(), d: 1 + 0.06 * g() };
+    }
+
+    /**
+     * Schedules one synthetic meow on any (live or offline) context.
+     * @param {BaseAudioContext} ctx
+     * @param {string} type chirp | demand | plea | trill
+     * @param {number} now start time on ctx
+     * @param {{f:number,d:number}} jit pitch and duration factors
+     * @param {AudioNode} out destination node
+     * @returns {number} duration in seconds
+     */
+    function buildMeow(ctx, type, now, jit, out) {
+      const F = jit.f;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const formantFilter = ctx.createBiquadFilter();
+      const masterGain = ctx.createGain();
 
       osc1.type = "sawtooth";
       osc2.type = "triangle";
-
       formantFilter.type = "bandpass";
       formantFilter.Q.value = 3.2;
 
-      let duration = 0.8;
+      const duration = (MEOW_BASE_DUR[type] || 0.8) * jit.d;
 
       if (type === "chirp") {
-        // Short Chirp Meow: ~0.45s, rising 480Hz -> 690Hz
-        duration = 0.45;
-        osc1.frequency.setValueAtTime(480, now);
-        osc1.frequency.exponentialRampToValueAtTime(690, now + duration);
-        osc2.frequency.setValueAtTime(960, now);
-        osc2.frequency.exponentialRampToValueAtTime(1380, now + duration);
+        // Short chirp: rising ~480 → 690 Hz
+        osc1.frequency.setValueAtTime(480 * F, now);
+        osc1.frequency.exponentialRampToValueAtTime(690 * F, now + duration);
+        osc2.frequency.setValueAtTime(960 * F, now);
+        osc2.frequency.exponentialRampToValueAtTime(1380 * F, now + duration);
         formantFilter.frequency.setValueAtTime(1450, now);
         lfo.frequency.value = 6;
         lfoGain.gain.value = 8;
       } else if (type === "demand") {
-        // Long Low Demand: ~1.45s, falling 370Hz -> 255Hz
-        duration = 1.45;
-        osc1.frequency.setValueAtTime(360, now);
-        osc1.frequency.linearRampToValueAtTime(385, now + 0.25);
-        osc1.frequency.exponentialRampToValueAtTime(255, now + duration);
-        osc2.frequency.setValueAtTime(720, now);
-        osc2.frequency.exponentialRampToValueAtTime(510, now + duration);
+        // Long low demand: falling ~370 → 255 Hz
+        osc1.frequency.setValueAtTime(360 * F, now);
+        osc1.frequency.linearRampToValueAtTime(385 * F, now + 0.25 * jit.d);
+        osc1.frequency.exponentialRampToValueAtTime(255 * F, now + duration);
+        osc2.frequency.setValueAtTime(720 * F, now);
+        osc2.frequency.exponentialRampToValueAtTime(510 * F, now + duration);
         formantFilter.frequency.setValueAtTime(920, now);
         lfo.frequency.value = 4;
         lfoGain.gain.value = 6;
       } else if (type === "plea") {
-        // High Rising Plea: ~1.05s, steep climb 540Hz -> 830Hz
-        duration = 1.05;
-        osc1.frequency.setValueAtTime(530, now);
-        osc1.frequency.exponentialRampToValueAtTime(840, now + duration * 0.85);
-        osc1.frequency.linearRampToValueAtTime(790, now + duration);
-        osc2.frequency.setValueAtTime(1060, now);
-        osc2.frequency.exponentialRampToValueAtTime(1680, now + duration * 0.85);
+        // High rising plea: steep climb ~530 → 840 Hz
+        osc1.frequency.setValueAtTime(530 * F, now);
+        osc1.frequency.exponentialRampToValueAtTime(840 * F, now + duration * 0.85);
+        osc1.frequency.linearRampToValueAtTime(790 * F, now + duration);
+        osc2.frequency.setValueAtTime(1060 * F, now);
+        osc2.frequency.exponentialRampToValueAtTime(1680 * F, now + duration * 0.85);
         formantFilter.frequency.setValueAtTime(1850, now);
         lfo.frequency.value = 7;
         lfoGain.gain.value = 12;
-      } else if (type === "trill") {
-        // Urgent Trill: ~0.85s, rapid vibrato modulation around 510Hz
-        duration = 0.85;
-        osc1.frequency.setValueAtTime(490, now);
-        osc1.frequency.linearRampToValueAtTime(540, now + duration * 0.5);
-        osc1.frequency.linearRampToValueAtTime(470, now + duration);
-        osc2.frequency.setValueAtTime(980, now);
+      } else {
+        // Urgent trill: fast vibrato around ~510 Hz
+        osc1.frequency.setValueAtTime(490 * F, now);
+        osc1.frequency.linearRampToValueAtTime(540 * F, now + duration * 0.5);
+        osc1.frequency.linearRampToValueAtTime(470 * F, now + duration);
+        osc2.frequency.setValueAtTime(980 * F, now);
         formantFilter.frequency.setValueAtTime(1320, now);
-        lfo.frequency.value = 26; // Fast feline purr-trill vibrato
+        lfo.frequency.value = 26;
         lfoGain.gain.value = 42;
       }
 
-      // Envelope shaping ("M-e-o-w" attack and release)
+      // Envelope ("M-e-o-w" attack and release)
       masterGain.gain.setValueAtTime(0.001, now);
       masterGain.gain.linearRampToValueAtTime(0.32, now + 0.08);
       masterGain.gain.setValueAtTime(0.28, now + duration - 0.14);
       masterGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
-      // Connect graph -> both speakers and live analyser!
       lfo.connect(lfoGain);
       lfoGain.connect(osc1.frequency);
-
       osc1.connect(formantFilter);
       osc2.connect(formantFilter);
       formantFilter.connect(masterGain);
+      masterGain.connect(out);
 
-      masterGain.connect(analyser);
-      masterGain.connect(audioCtx.destination);
+      [osc1, osc2, lfo].forEach(o => { o.start(now); o.stop(now + duration + 0.02); });
+      return duration;
+    }
 
-      osc1.start(now);
-      osc2.start(now);
-      lfo.start(now);
+    /**
+     * Renders a fake meow offline (same band-pass as the mic path), then runs it through a
+     * fresh EndpointDetector. Resolves to the detector event, or null.
+     */
+    async function renderMeowOffline(type, jit) {
+      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const rate = 48000; // some Safari versions refuse offline rates below 22.05 kHz
+      const lead = 0.5, tail = 0.5;
+      const len = Math.ceil((lead + (MEOW_BASE_DUR[type] || 0.8) * jit.d + tail) * rate);
+      const oc = new OAC(1, len, rate);
+      const level = oc.createGain();
+      level.gain.value = 0.5; // roughly a cat a metre from the phone
+      const hp = oc.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 150; hp.Q.value = 0.707;
+      const lp = oc.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4000; lp.Q.value = 0.707;
+      level.connect(hp); hp.connect(lp); lp.connect(oc.destination);
+      buildMeow(oc, type, lead, jit, level);
+      const rendered = await new Promise((resolve, reject) => {
+        oc.oncomplete = (e) => resolve(e.renderedBuffer);        // old webkit API
+        const p = oc.startRendering();
+        if (p && p.then) p.then(resolve, reject);                // modern promise API
+      });
+      return detectSingleEvent(rendered.getChannelData(0), rate);
+    }
 
-      osc1.stop(now + duration + 0.02);
-      osc2.stop(now + duration + 0.02);
-      lfo.stop(now + duration + 0.02);
+    /** Runs a whole buffer through resampler + detector; returns the longest event. */
+    function detectSingleEvent(data, rate) {
+      const x = new ENGINE.StreamResampler(rate, ENGINE.SR).process(data);
+      // A touch of noise so the floor estimator sees a realistic quiet room.
+      for (let i = 0; i < x.length; i++) x[i] += (Math.random() - 0.5) * 2e-4;
+      const events = [];
+      const det = new ENGINE.EndpointDetector({ onEvent: (e) => events.push(e) });
+      det.push(x);
+      det.push(new Float32Array(Math.round(ENGINE.SR * 0.4))); // trailing silence closes any open event
+      events.sort((a, b) => b.voicedSamples - a.voicedSamples);
+      return events[0] || null;
+    }
+
+    /** Fake meow button: audible playback + the real feature pipeline on an offline copy. */
+    function playSimulatedMeow(type) {
+      ensureAudioContext();
+      const jit = randJitter();
+      const out = audioCtx.createGain();
+      out.connect(audioCtx.destination);
+      out.connect(analyser); // visible in the live view (the capture path is mic-only)
+      const duration = buildMeow(audioCtx, type, audioCtx.currentTime, jit, out);
+      selfOutputUntil = performance.now() + duration * 1000 + 400;
+      setCapturing(true);
+      const started = performance.now();
+      renderMeowOffline(type, jit).then((ev) => {
+        // Show the result when the audible meow ends, like a real one.
+        const wait = Math.max(0, duration * 1000 - (performance.now() - started));
+        setTimeout(() => {
+          setCapturing(false);
+          if (ev) processEvent(ev, "fake");
+          else showToast("That fake meow was too quiet to detect. Try again.", "warning");
+        }, wait);
+      }).catch((err) => {
+        setCapturing(false);
+        console.warn("Offline meow render failed:", err);
+      });
     }
 
     // --- 7. CLASSIFICATION & MATCHING ENGINE ---
@@ -1300,137 +1463,169 @@
     }
 
     /**
-     * Standardized Weighted Euclidean Similarity across the 5 acoustic dimensions
+     * Matches the last analysed meow against everything taught.
+     * Two vector spaces are kept side by side:
+     *   • current (featureVersion 2): 135-number embedding, cosine kNN (k=3, distance weighted),
+     *     prototype / diagonal Mahalanobis once an intent has 5+ examples, Unknown rejection,
+     *     and a small time-of-day prior for Hungry (see MeolloEngine.timePrior).
+     *   • legacy (featureVersion 1): the 5 numbers older versions stored (pitch, slope,
+     *     duration, centroid, roughness). They still count, matched with the original maths,
+     *     but the richer space leads whenever it has examples.
      */
-    function classifyAcousticVector(queryFeatures) {
-      if (appState.samples.length === 0) return null;
+    function matchEvent(ev) {
+      const isCurrent = (s) => s.featureVersion === ENGINE.FEATURE_VERSION && s.embedding && s.embedding.length === ENGINE.EMBED_DIM;
+      const cur = appState.samples.filter(isCurrent);
+      const old = appState.samples.filter(s => !isCurrent(s) && s.features);
+      const res = cur.length ? ENGINE.classify(ev.embedding, cur, {
+        k: 3, rejectSim: REJECT_SIM, date: new Date(), usePrior: appState.useTimePrior !== false
+      }) : null;
+      const leg = old.length ? ENGINE.classifyLegacy(ev.legacy, old) : null;
+      if (!leg) return res;
 
-      // Feature scale normalizers (typical range widths for feline vocalizations)
-      const scales = {
-        pitch: 220,      // Hz
-        slope: 140,      // Hz delta
-        duration: 0.55,  // seconds
-        centroid: 500,   // Hz
-        roughness: 3.5   // RMS variance
-      };
-
-      const weights = {
-        pitch: 1.5,
-        slope: 1.3,
-        duration: 1.4,
-        centroid: 1.0,
-        roughness: 1.1
-      };
-
-      // Compute distance to every stored sample, then aggregate per intent (k-NN / nearest centroid blend)
-      const intentScores = {};
-
-      for (const sample of appState.samples) {
-        const sf = sample.features;
-        const dPitch = ((queryFeatures.pitch - sf.pitch) / scales.pitch) * weights.pitch;
-        const dSlope = ((queryFeatures.slope - sf.slope) / scales.slope) * weights.slope;
-        const dDur = ((queryFeatures.duration - sf.duration) / scales.duration) * weights.duration;
-        const dCent = ((queryFeatures.centroid - sf.centroid) / scales.centroid) * weights.centroid;
-        const dRough = ((queryFeatures.roughness - sf.roughness) / scales.roughness) * weights.roughness;
-
-        const dist = Math.sqrt(dPitch * dPitch + dSlope * dSlope + dDur * dDur + dCent * dCent + dRough * dRough);
-        // Convert distance to similarity score (0..1)
-        const similarity = Math.exp(-0.55 * dist);
-
-        if (!intentScores[sample.intentKey]) {
-          intentScores[sample.intentKey] = {
-            intentKey: sample.intentKey,
-            intentLabel: sample.intentLabel,
-            emoji: sample.emoji,
-            bestSim: similarity,
-            sumSim: similarity,
-            count: 1
-          };
-        } else {
-          intentScores[sample.intentKey].bestSim = Math.max(intentScores[sample.intentKey].bestSim, similarity);
-          intentScores[sample.intentKey].sumSim += similarity;
-          intentScores[sample.intentKey].count += 1;
-        }
+      const legTotal = leg.reduce((a, l) => a + l.score, 0) || 1;
+      const legRanked = leg.map(l => ({
+        intentKey: l.intentKey, intentLabel: l.intentLabel, emoji: l.emoji,
+        prob: l.score / legTotal, bestSim: l.best, count: l.count, prior: 1, legacy: true
+      }));
+      const legKnown = leg[0].score >= LEGACY_REJECT;
+      if (!res) {
+        return { ranked: legRanked, best: legRanked[0], unknown: !legKnown, bestSim: leg[0].score, legacyOnly: true };
       }
-
-      const candidates = Object.values(intentScores).map(item => {
-        const avgSim = item.sumSim / item.count;
-        const blendedScore = (item.bestSim * 0.7) + (avgSim * 0.3);
-        return { ...item, score: blendedScore };
+      // Blend: the new space carries 75% of the vote, unless it says "never heard this",
+      // in which case older samples get the bigger say.
+      const wNew = res.unknown ? 0.2 : 0.75;
+      const merged = {};
+      res.ranked.forEach(r => { merged[r.intentKey] = { ...r, prob: r.prob * wNew }; });
+      legRanked.forEach(l => {
+        if (merged[l.intentKey]) merged[l.intentKey].prob += l.prob * (1 - wNew);
+        else merged[l.intentKey] = { ...l, prob: l.prob * (1 - wNew) };
       });
+      const ranked = Object.values(merged).sort((a, b) => b.prob - a.prob);
+      return { ranked, best: ranked[0], unknown: res.unknown && !legKnown, bestSim: res.bestSim };
+    }
 
-      candidates.sort((a, b) => b.score - a.score);
-      const winner = candidates[0];
+    /** One-tap "teach this as…" buttons shown under an Unknown meow. */
+    function renderUnknownTeachChips() {
+      const wrap = document.getElementById("unknownTeachChips");
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      const all = { ...INTENT_METADATA, ...appState.customIntents };
+      Object.entries(all).forEach(([key, meta]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "min-h-[44px] px-3 rounded-xl bg-stone-900 hover:bg-amber-500/15 border border-stone-700 hover:border-amber-500/50 text-xs font-semibold text-stone-100 transition active:scale-95";
+        b.textContent = meta.emoji + " " + meta.label;
+        b.addEventListener("click", () => {
+          saveSampleForIntent(key, meta.label, meta.emoji);
+          document.getElementById("unknownTeachRow").classList.add("hidden");
+        });
+        wrap.appendChild(b);
+      });
+    }
 
-      // Convert blended similarity to intuitive confidence percentage (52% - 99%)
-      const confidencePct = Math.min(99, Math.max(52, Math.round(winner.score * 100)));
-      return {
-        ...winner,
-        confidence: confidencePct
-      };
+    function addTranslationHistoryEntry(title, metaText, quote, tone) {
+      const historyList = document.getElementById("translationHistoryList");
+      if (historyList.querySelector("p.italic")) historyList.innerHTML = "";
+      const entry = document.createElement("div");
+      entry.className = "p-2.5 rounded-xl bg-stone-950 border border-stone-800/80 text-xs flex flex-col gap-1";
+      const head = document.createElement("div");
+      head.className = "flex items-center justify-between";
+      const t = document.createElement("span");
+      t.className = "font-semibold " + (tone === "unknown" ? "text-amber-300" : "text-emerald-300");
+      t.textContent = title;
+      const m = document.createElement("span");
+      m.className = "text-[10px] font-mono text-stone-500";
+      m.textContent = metaText;
+      head.append(t, m);
+      const q = document.createElement("p");
+      q.className = "text-stone-300 italic";
+      q.textContent = quote;
+      entry.append(head, q);
+      historyList.prepend(entry);
     }
 
     function performTranslationMatch(features) {
-      const match = classifyAcousticVector(features);
-      if (!match) {
+      if (appState.samples.length === 0) {
         showToast("Nothing taught yet. Switch to 1. Teach first, or tap Try demo.", "warning");
         return;
       }
+      const ev = lastEvent;
+      if (!ev) return;
+      const match = matchEvent(ev);
+      if (!match) return;
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const cat = appState.catName.trim() || "RoMeow";
 
-      const phrase = generatePhraseForIntent(match.intentKey, match.intentLabel);
-
-      // Update Translation UI Card
       document.getElementById("noTranslationYet").classList.add("hidden");
       document.getElementById("activeTranslationContent").classList.remove("hidden");
+      const teachRow = document.getElementById("unknownTeachRow");
 
-      document.getElementById("matchedIntentPill").textContent = `${match.emoji} ${match.intentLabel}`;
-      document.getElementById("confidenceText").textContent = `${match.confidence}% Match`;
-      document.getElementById("confidenceBar").style.width = `${match.confidence}%`;
-      document.getElementById("translatedQuoteText").textContent = phrase;
-      document.getElementById("acousticMatchNote").textContent = `Matched ${features.pitch} Hz (${features.duration}s) against ${match.count} stored sample(s)`;
-
-      // Add to history log
-      const historyList = document.getElementById("translationHistoryList");
-      if (historyList.querySelector("p.italic")) {
-        historyList.innerHTML = "";
+      if (match.unknown) {
+        // Rejection: nothing taught is close enough. Never guess; offer to teach it instead.
+        const pct = Math.max(3, Math.round(Math.max(0, match.bestSim) * 100));
+        document.getElementById("matchedIntentPill").textContent = "❓ Unknown meow";
+        document.getElementById("confidenceText").textContent = "New sound";
+        document.getElementById("confidenceBar").style.width = pct + "%";
+        const quote = "That one is new to me. What did " + cat + " want? Tap it below to teach me.";
+        document.getElementById("translatedQuoteText").textContent = quote;
+        document.getElementById("acousticMatchNote").textContent = "Not close to anything taught yet";
+        renderUnknownTeachChips();
+        teachRow.classList.remove("hidden");
+        addTranslationHistoryEntry("❓ Unknown meow", timeStr, "New sound, not spoken", "unknown");
+        return;
       }
-      const entry = document.createElement("div");
-      entry.className = "p-2.5 rounded-xl bg-stone-950 border border-stone-800/80 text-xs flex flex-col gap-1";
-      entry.innerHTML = `
-        <div class="flex items-center justify-between">
-          <span class="font-semibold text-emerald-300">${match.emoji} ${match.intentLabel}</span>
-          <span class="text-[10px] font-mono text-stone-500">${match.confidence}% • ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        </div>
-        <p class="text-stone-300 italic">"${phrase}"</p>
-      `;
-      historyList.prepend(entry);
+      teachRow.classList.add("hidden");
 
-      // Speak aloud if Auto-Speak is enabled
-      if (document.getElementById("autoSpeakCheckbox").checked) {
-        speakPhrase(phrase);
+      const best = match.best;
+      const confidence = Math.min(99, Math.max(1, Math.round(best.prob * 100)));
+      const phrase = generatePhraseForIntent(best.intentKey, best.intentLabel);
+      const now = Date.now();
+      const repeat = ENGINE.isRepeat(lastTrigger, best.intentKey, now, 10000);
+
+      document.getElementById("matchedIntentPill").textContent = best.emoji + " " + best.intentLabel;
+      document.getElementById("confidenceText").textContent = confidence + "% Match";
+      document.getElementById("confidenceBar").style.width = confidence + "%";
+      document.getElementById("translatedQuoteText").textContent = phrase;
+      let note = "Closest to " + best.count + " taught example" + (best.count === 1 ? "" : "s");
+      if (best.legacy || match.legacyOnly) note += " (older recordings)";
+      if (best.prior && best.prior > 1.01) note += " • mealtime nudge";
+      if (repeat) note += " • same as a moment ago, not repeated aloud";
+      document.getElementById("acousticMatchNote").textContent = note;
+      addTranslationHistoryEntry(best.emoji + " " + best.intentLabel, confidence + "% • " + timeStr, '"' + phrase + '"');
+
+      // Repeat suppression: the same meaning is not spoken again within 10 s.
+      if (!repeat) {
+        lastTrigger = { intentKey: best.intentKey, time: now };
+        if (document.getElementById("autoSpeakCheckbox").checked) speakPhrase(phrase);
+      } else {
+        lastSpokenPhrase = phrase;
       }
     }
 
     // --- 8. TRAINING & LIBRARY MANAGEMENT ---
+    /** Builds a labeled sample (metadata only; the audio clip goes to IndexedDB separately). */
+    function makeSample(id, intentKey, intentLabel, emoji, ev) {
+      return {
+        id, intentKey, intentLabel, emoji,
+        features: { ...ev.legacy },                 // 5 legacy numbers (old matcher + library card)
+        embedding: Array.from(ev.embedding),        // 135-number embedding (current matcher)
+        featureVersion: ENGINE.FEATURE_VERSION,
+        timestamp: Date.now()
+      };
+    }
+
     function saveSampleForIntent(intentKey, intentLabel, emoji) {
-      if (!lastCapturedFeatures) {
+      if (!lastEvent) {
         showToast("Play a meow first. Tap Listen or a fake meow, then tag it.", "warning");
         return;
       }
-
-      appState.samples.push({
-        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        intentKey,
-        intentLabel,
-        emoji,
-        features: { ...lastCapturedFeatures },
-        timestamp: Date.now()
-      });
-
+      const sample = makeSample(newId(), intentKey, intentLabel, emoji, lastEvent);
+      appState.samples.push(sample);
+      persistSample(sample, lastEvent.clip);
       saveState();
-      showToast(`Saved! ${emoji} "${intentLabel}" taught to Meollo.`, "success");
+      showToast("Saved! " + emoji + ' "' + intentLabel + '" taught to Meollo.', "success");
 
-      // Clear active captured prompt indicator subtly
+      lastEvent = null;
       lastCapturedFeatures = null;
       document.getElementById("captureTimestamp").textContent = "Saved ✓";
       updateCoach();
@@ -1554,6 +1749,7 @@
         });
 
         card.querySelector("[data-delete-intent]").addEventListener("click", () => {
+          appState.samples.filter(s => s.intentKey === group.intentKey).forEach(s => deleteStoredSample(s.id));
           appState.samples = appState.samples.filter(s => s.intentKey !== group.intentKey);
           delete appState.customIntents[group.intentKey];
           renderCustomIntentChips();
@@ -1565,37 +1761,43 @@
       });
     }
 
-    function seedDemoProfile() {
-      // Don't silently wipe a real profile: only the built-in demo samples (ids "demo1"…) may be replaced without asking.
+    /**
+     * Demo: 4 meanings × 3 slightly different fake meows, each rendered offline and run
+     * through the real detector + feature pipeline (no canned numbers).
+     */
+    async function seedDemoProfile() {
+      // Don't silently wipe a real profile: only the built-in demo samples (ids "demo…") may be replaced without asking.
       const hasRealData = appState.samples.some(s => !String(s.id).startsWith("demo"));
       if (hasRealData && !window.confirm("This replaces the meows you taught with 4 demo meanings. Continue?")) return;
-      const demoSamples = [
-        {
-          id: "demo1", intentKey: "hungry", intentLabel: "Hungry / Feed Me", emoji: "🍗",
-          features: { pitch: 315, slope: -65, duration: 1.42, centroid: 940, roughness: 1.2 },
-          timestamp: Date.now()
-        },
-        {
-          id: "demo2", intentKey: "outside", intentLabel: "Let Me Outside", emoji: "🚪",
-          features: { pitch: 725, slope: 185, duration: 1.02, centroid: 1790, roughness: 1.8 },
-          timestamp: Date.now()
-        },
-        {
-          id: "demo3", intentKey: "litter", intentLabel: "Clean Litter Box", emoji: "🧹",
-          features: { pitch: 505, slope: -15, duration: 0.84, centroid: 1310, roughness: 4.6 },
-          timestamp: Date.now()
-        },
-        {
-          id: "demo4", intentKey: "attention", intentLabel: "Play / Attention", emoji: "🧶",
-          features: { pitch: 615, slope: 130, duration: 0.45, centroid: 1460, roughness: 1.4 },
-          timestamp: Date.now()
+      ensureAudioContext(); // inside the tap: unlocks audio and speech on iOS
+      const btn = document.getElementById("demoAutoSeedBtn");
+      btn.disabled = true;
+      try {
+        const plan = [["demand", "hungry"], ["plea", "outside"], ["trill", "litter"], ["chirp", "attention"]];
+        const fresh = [];
+        for (const [type, key] of plan) {
+          for (let i = 0; i < 3; i++) {
+            const ev = await renderMeowOffline(type, randJitter());
+            if (!ev) continue;
+            const f = ENGINE.extractEventFeatures(ev.samples, ev, window.Meyda);
+            const meta = INTENT_METADATA[key];
+            fresh.push({ sample: makeSample("demo-" + key + "-" + i, key, meta.label, meta.emoji, f), clip: ev.samples });
+          }
         }
-      ];
-
-      appState.samples = demoSamples;
-      saveState();
-      setMode("translate");
-      showToast(`Demo loaded! Tap a fake meow to hear ~${appState.catName} be translated.`, "success");
+        // The user confirmed above (or only demo data existed), so replace the library.
+        const removed = appState.samples;
+        appState.samples = fresh.map(x => x.sample);
+        await Promise.all(removed.map(s => deleteStoredSample(s.id)));
+        await Promise.all(fresh.map(x => persistSample(x.sample, x.clip)));
+        saveState();
+        setMode("translate");
+        showToast("Demo loaded! Tap a fake meow to hear " + appState.catName + " be translated.", "success");
+      } catch (err) {
+        console.warn("Demo setup failed:", err);
+        showToast("Demo could not load. Check the connection and try again.", "warning");
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     // --- 9. MODE SWITCHING & EVENT LISTENERS ---
@@ -1829,6 +2031,14 @@
     document.addEventListener("DOMContentLoaded", () => {
       initVoices();
       loadState();
+      initStorage().then(() => { updateSampleBadgesAndLibrary(); updateCoach(); });
+
+      // iOS suspends audio when the page is hidden or a call comes in: resume on return.
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+        if ("speechSynthesis" in window && window.speechSynthesis.paused) window.speechSynthesis.resume();
+      });
 
       // Header Inputs
       document.getElementById("catNameInput").addEventListener("input", (e) => {
@@ -1873,8 +2083,12 @@
       document.getElementById("micToggleBtn").addEventListener("click", toggleMicrophone);
 
       document.getElementById("thresholdSlider").addEventListener("input", (e) => {
-        sensitivityThreshold = parseFloat(e.target.value);
-        document.getElementById("thresholdVal").textContent = `${Math.round(sensitivityThreshold * 100)}%`;
+        // The slider is an OFFSET on the adaptive trigger: 0.08 (default) = 0 dB, the right end = +12 dB
+        // (needs a louder meow above the room's noise floor), the left end ≈ -3 dB (more sensitive).
+        const v = parseFloat(e.target.value);
+        detectorOffsetDb = (v - 0.08) / 0.27 * 12;
+        if (detector) detector.offsetDb = detectorOffsetDb;
+        document.getElementById("thresholdVal").textContent = (detectorOffsetDb >= 0 ? "+" : "") + detectorOffsetDb.toFixed(0) + " dB";
       });
 
       // Simulated Meow Buttons
@@ -1923,6 +2137,15 @@
         appState.samples = [];
         appState.customIntents = {};
         lastCapturedFeatures = null;
+        lastEvent = null;
+        lastTrigger = null;
+        // Reset also clears IndexedDB (samples + history) and the pre-upgrade backup copy.
+        if (storageReady) {
+          Store.clear("samples").catch(err => console.warn(err));
+          Store.clear("history").catch(err => console.warn(err));
+        }
+        try { localStorage.removeItem(LEGACY_BACKUP_KEY); } catch (e) {}
+        document.getElementById("unknownTeachRow").classList.add("hidden");
         document.getElementById("emptyVectorState").classList.remove("hidden");
         document.getElementById("vectorMetricsGrid").classList.add("hidden");
         document.getElementById("noTranslationYet").classList.remove("hidden");
