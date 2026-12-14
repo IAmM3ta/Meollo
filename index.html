@@ -145,16 +145,16 @@
 
       </div>
 
-      <!-- Help row: re-open onboarding, open the comic guide, (phones only) reset.
+      <!-- Help row: re-open onboarding (Quick tour) and open the How to use page.
            Every button is at least 44px tall so it is easy to hit with a thumb. -->
       <div class="flex items-center gap-2 lg:flex-none">
         <button id="howToBtn" type="button"
           class="min-h-[44px] px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-sm font-semibold transition active:scale-95">
-          ❓ How to use
+          ❓ Quick tour
         </button>
         <a id="guideLink" href="guide.html"
           class="min-h-[44px] px-4 inline-flex items-center rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 text-sm font-semibold transition active:scale-95">
-          📖 Comic guide
+          📖 How to use
         </a>
       </div>
 
@@ -468,7 +468,7 @@
 
         <!-- Helpful Tip -->
         <div class="mt-4 p-3 rounded-2xl bg-stone-950/70 border border-stone-800/70 text-xs text-stone-400 leading-relaxed">
-          <strong class="text-stone-200">Quick start:</strong> tap a fake meow (e.g. <em>Long Low Demand</em>), then tap <em>Hungry</em>. Tap a different fake meow (e.g. <em>High Rising Plea</em>), then tap <em>Let Me Outside</em>. With 2 or more meanings taught, switch to <strong>2. Translate</strong>. <a href="guide.html" class="text-amber-400 underline">See the comic guide</a>.
+          <strong class="text-stone-200">Quick start:</strong> tap a fake meow (e.g. <em>Long Low Demand</em>), then tap <em>Hungry</em>. Tap a different fake meow (e.g. <em>High Rising Plea</em>), then tap <em>Let Me Outside</em>. With 2 or more meanings taught, switch to <strong>2. Translate</strong>. <a href="guide.html" class="text-amber-400 underline">Open the how to Meollo guide</a>.
         </div>
       </div>
 
@@ -540,7 +540,7 @@
   <!-- Footer: privacy note + guide link -->
   <footer class="max-w-6xl mx-auto px-4 pt-8 pb-4 text-center text-xs text-stone-500 leading-relaxed">
     Everything stays on this device: audio is analyzed live and never uploaded.
-    <a href="guide.html" class="text-amber-400 underline">How to use Meollo (comic guide)</a>
+    <a href="guide.html" class="text-amber-400 underline">Open the how to Meollo guide</a>
     <!-- Phone-sized reset lives here (out of the way of the main controls); two-tap confirm, see armConfirm(). -->
     <div class="lg:hidden mt-4">
       <button id="mobileResetBtn" type="button" class="min-h-[44px] text-xs text-stone-400 hover:text-rose-400 px-4 rounded-xl border border-stone-800 hover:border-rose-500/40 transition">Reset data</button>
@@ -564,7 +564,7 @@
         <button id="onboardBack" type="button" class="min-h-[52px] px-5 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-100 font-semibold border border-stone-700">Back</button>
         <button id="onboardNext" type="button" class="flex-1 min-h-[52px] px-5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold">Next</button>
       </div>
-      <a id="onboardGuide" href="guide.html" class="hidden mt-3 min-h-[44px] items-center justify-center rounded-2xl border border-stone-700 text-amber-300 text-sm font-semibold hover:bg-stone-800">📖 Open the comic guide</a>
+      <a id="onboardGuide" href="guide.html" class="hidden mt-3 min-h-[44px] items-center justify-center rounded-2xl border border-stone-700 text-amber-300 text-sm font-semibold hover:bg-stone-800">📖 Open the how to Meollo guide</a>
     </div>
   </div>
 
@@ -581,7 +581,7 @@
      * ============================================================================
      */
 
-    // --- 1. VOICE PERSONAS & COMEDIC PHRASE TEMPLATES ---
+    // --- 1. VOICE PERSONAS VOICE PERSONAS & COMEDIC PHRASE TEMPLATES PHRASE TEMPLATES ---
     const PERSONAS = {
       narrator: {
         name: "The Distinguished Narrator",
@@ -1758,13 +1758,13 @@
     // --- Onboarding (first-run intro, 4 steps) ---
     const ONBOARD_STEPS = [
       { emoji: "🐱", title: "Meet Meollo",
-        body: "<p>Meollo learns what <strong>your</strong> cat's meows mean, then says it out loud in a funny voice.</p><p>It takes about two minutes to teach it the basics.</p>" },
+        body: "<p>Meollo learns what <strong>your</strong> cat's meows mean, then says it out loud.</p><p>It takes about two minutes to teach it the basics.</p>" },
       { emoji: "🎤", title: "1. Teach it",
         body: "<p>Tap the big <strong>Listen</strong> button and hold your phone near your cat. When a meow is caught, tap what it meant: <em>Hungry</em>, <em>Let me outside</em>, and so on.</p><p>About 5 meows per meaning works best. Your phone will ask to use the microphone. Tap <strong>Allow</strong>.</p>" },
       { emoji: "🗣️", title: "2. Translate",
         body: "<p>Switch to <strong>2. Translate</strong>. Now when your cat meows, Meollo picks the closest meaning and speaks it. Choose a voice at the top: Butler, Shakespeare, Sassy Teenager…</p>" },
       { emoji: "🧪", title: "No cat nearby?",
-        body: "<p>Tap <strong>Try demo</strong>, then tap the fake meow buttons to see it work. Everything stays on this device. Nothing is uploaded.</p><p>The comic guide shows how it all goes down in real life.</p>" }
+        body: "<p>Tap <strong>Try demo</strong>, then tap the fake meow buttons to see it work. Everything stays on this device. Nothing is uploaded.</p><p>The how to Meollo guide shows example situations.</p>" }
     ];
     let onboardIndex = 0;
 
