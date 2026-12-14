@@ -50,7 +50,7 @@
   const N_BASE = N_MFCC + 3; // per-frame: 13 MFCC + centroid + flatness + log-RMS
   const N_FRAME = N_BASE + 2 * N_MFCC; // + 13 deltas + 13 delta-deltas = 42
   const MEYDA_GAIN = 300;
-  const MFCC_SCALE = 50;     // divides raw MFCCs to roughly unit scale    // see "Level normalization" in extractEventFeatures()
+  const MFCC_SCALE = 50;     // divides raw MFCCs to roughly unit scale; see "Level normalization" in extractEventFeatures()
 
   // Layout of the embedding (see aggregate()):
   //   [0..41]    mean of the 42 per-frame values (level terms removed, see below)
@@ -221,6 +221,7 @@
   // ---------------------------------------------------------------------------
   const HANN = (() => { const w = new Float32Array(FRAME); for (let i = 0; i < FRAME; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FRAME - 1)); return w; })();
 
+  /** Pins Meyda's global settings for our 16 kHz, 512-point offline analysis. */
   function configureMeyda(Meyda) {
     Meyda.bufferSize = FFT;
     Meyda.sampleRate = SR;
@@ -270,6 +271,7 @@
     return out;
   }
 
+  /** Replaces NaN / Infinity (possible on silent frames) with 0 so embeddings stay numeric. */
   const finite = v => (Number.isFinite(v) ? v : 0);
 
   /**

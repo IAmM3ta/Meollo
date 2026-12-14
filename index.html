@@ -601,12 +601,18 @@
     /**
      * ============================================================================
      * MEOLLO — UNIVERSAL CAT TRANSLATOR
-     * Architecture:
-     * 1. State & Persistence (localStorage profile for cat, owner, persona, samples)
-     * 2. Web Audio API Engine (Live Mic + Real-Time Acoustic Feature Extraction)
-     * 3. Synthetic Feline Vocalization Generator (4 distinct acoustic archetypes)
-     * 4. Standardized Euclidean / Cosine Similarity Classifier
-     * 5. Web Speech API Synthesizer with 4 Character Personas & Catchphrase Templates
+     * Architecture (sections are numbered in the comments below):
+     * 1. Voice personas & phrase templates
+     * 2-3. Application state & persistence (localStorage settings)
+     * 3b. Sample store in IndexedDB, with migration of older localStorage samples
+     * 4. Web Speech API voices: 4 character personas
+     * 5. Listening engine: band-pass, AudioWorklet capture, endpoint detector, features,
+     *    live mel spectrogram (the maths lives in js/meollo-engine.js)
+     * 6. Synthetic feline meow generator (4 test meows, run through the real pipeline)
+     * 7. Classification & matching: cosine kNN, legacy blend, Unknown rejection
+     * 7b. Recording history (last 50 meows, confirm / correct)
+     * 8. Training & library management (teaching, custom meanings, demo)
+     * 9-10. Mode switching, event listeners, UX helpers and the Quick tour
      * ============================================================================
      */
 
@@ -779,6 +785,7 @@
     let animFrameId = null;
 
     // --- 3. INITIALIZATION & PERSISTENCE ---
+    /** Loads settings (and, without IndexedDB, samples) from localStorage. */
     function loadState() {
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
@@ -792,6 +799,7 @@
       syncUIFromState();
     }
 
+    /** Saves appState to localStorage; samples go there only if IndexedDB is unavailable. */
     function saveState() {
       try {
         // Once IndexedDB holds the samples, localStorage keeps settings only.
@@ -803,6 +811,7 @@
       updateSampleBadgesAndLibrary();
     }
 
+    /** Copies appState into the form fields, library, mode and coach bar. */
     function syncUIFromState() {
       document.getElementById("catNameInput").value = appState.catName;
       document.getElementById("ownerNameInput").value = appState.ownerName;
@@ -814,6 +823,7 @@
       updateCoach();
     }
 
+    /** Writes the cat's name into every element marked .dynamic-cat-name. */
     function updateDynamicNames() {
       const cat = appState.catName.trim() || "RoMeow";
       document.querySelectorAll(".dynamic-cat-name").forEach(el => {
@@ -891,6 +901,7 @@
       get(store, id) { return this._tx(store, "readonly", os => os.get(id)); }
     };
 
+    /** Returns a stored row without its audio clip, so clips stay in IndexedDB and not in memory lists. */
     function stripClip(row) {
       const { clip, ...meta } = row;
       return meta;
@@ -909,6 +920,7 @@
       }
     }
 
+    /** Removes one taught meow from IndexedDB (no-op if IndexedDB is unavailable). */
     async function deleteStoredSample(id) {
       if (!storageReady) return;
       try { await Store.del("samples", id); } catch (err) { console.warn("Could not delete stored sample:", err); }
@@ -940,6 +952,7 @@
     }
 
     // --- 4. WEB SPEECH SYNTHESIS (TTS) ---
+    /** Loads the browser's speech voices (they can arrive asynchronously). */
     function initVoices() {
       if (!("speechSynthesis" in window)) return;
       const load = () => {
@@ -949,6 +962,7 @@
       window.speechSynthesis.onvoiceschanged = load;
     }
 
+    /** Chooses an English voice matching the persona's name hints, with sensible fallbacks. */
     function pickBestVoiceForPersona(personaKey) {
       if (!availableVoices.length) {
         availableVoices = window.speechSynthesis.getVoices();
@@ -963,6 +977,7 @@
       return availableVoices.find(v => v.lang.startsWith("en")) || availableVoices[0] || null;
     }
 
+    /** Speaks text with the selected persona's voice, pitch and rate, and remembers it for Replay. */
     function speakPhrase(text) {
       if (!("speechSynthesis" in window)) {
         showToast("Speech synthesis not supported in this browser.", "warning");
@@ -980,6 +995,7 @@
       window.speechSynthesis.speak(utterance);
     }
 
+    /** Picks a random phrase for the meaning and persona, filling in the cat and owner names. */
     function generatePhraseForIntent(intentKey, intentLabel) {
       const cat = appState.catName.trim() || "RoMeow";
       const owner = appState.ownerName.trim() || "Human";
@@ -1027,6 +1043,7 @@
     let speechUnlocked = false;
     let workletModuleLoaded = false;
 
+    /** Short unique id for samples and history entries (time + random suffix). */
     function newId() {
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     }
@@ -1092,6 +1109,7 @@
       "registerProcessor('meollo-capture', MeolloCapture);"
     ].join("\n");
 
+    /** Creates the AudioWorklet capture node, or a ScriptProcessor fallback on older browsers. */
     async function createCaptureNode() {
       if (audioCtx.audioWorklet && window.AudioWorkletNode) {
         try {
@@ -1124,12 +1142,14 @@
       detector.push(resampler.process(chunk));
     }
 
+    /** Shows or hides the "capturing" badge while a meow is in progress. */
     function setCapturing(on) {
       capturing = on;
       document.getElementById("capturingBadge").classList.toggle("hidden", !on);
       if (on) document.getElementById("canvasOverlay").classList.add("hidden");
     }
 
+    /** Builds the live EndpointDetector with the current slider offset. */
     function makeDetector(onEvent) {
       return new ENGINE.EndpointDetector({
         offsetDb: detectorOffsetDb,
@@ -1138,6 +1158,7 @@
       });
     }
 
+    /** Starts or stops listening: asks for the mic, wires the graph, and starts the detector. */
     async function toggleMicrophone() {
       if (isMicActive) {
         stopMicrophone();
@@ -1181,6 +1202,7 @@
       }
     }
 
+    /** Stops the mic tracks and disconnects the capture path. */
     function stopMicrophone() {
       try { if (micSource) micSource.disconnect(); } catch (e) {}
       try { if (bandOut && captureNode) bandOut.disconnect(captureNode); } catch (e) {}
@@ -1472,6 +1494,7 @@
     }
 
     // --- 7. CLASSIFICATION & MATCHING ENGINE ---
+    /** UI entry point for a newly analysed meow: shows its numbers, then teaches or translates. */
     function onMeowCaptured(features) {
       lastCapturedFeatures = features;
       displayCapturedFeatures(features);
@@ -1485,6 +1508,7 @@
       }
     }
 
+    /** Fills the "Latest meow heard" card with pitch, duration, contour and centroid. */
     function displayCapturedFeatures(f) {
       document.getElementById("emptyVectorState").classList.add("hidden");
       const grid = document.getElementById("vectorMetricsGrid");
@@ -1726,6 +1750,7 @@
       showToast((status === "confirmed" ? "Confirmed: " : "Corrected to ") + meta.emoji + " " + meta.label + ". Meollo learned it.", "success");
     }
 
+    /** Draws the Meow history list (thumbnail, time, guess, replay, confirm, fix). */
     function renderHistory() {
       const list = document.getElementById("meowHistoryList");
       const count = document.getElementById("historyCount");
@@ -1844,6 +1869,7 @@
       guideScroll("micToggleBtn"); // back up to the Listen button for the next meow
     }
 
+    /** Adds a teach button for each user-defined meaning. */
     function renderCustomIntentChips() {
       const grid = document.getElementById("intentChipsGrid");
       // Remove previously rendered custom chips
@@ -1866,6 +1892,7 @@
       });
     }
 
+    /** Refreshes the per-meaning counts, the Ready badge and the Sound library cards. */
     function updateSampleBadgesAndLibrary() {
       // Group samples by intentKey
       const grouped = {};
@@ -2013,6 +2040,7 @@
     }
 
     // --- 9. MODE SWITCHING & EVENT LISTENERS ---
+    /** Switches between the 1. Teach and 2. Translate panels. */
     function setMode(mode) {
       appState.mode = mode;
       const trainBtn = document.getElementById("modeTrainBtn");
@@ -2183,6 +2211,7 @@
     ];
     let onboardIndex = 0;
 
+    /** Draws the current Quick tour step. */
     function renderOnboarding() {
       const step = ONBOARD_STEPS[onboardIndex];
       const last = onboardIndex === ONBOARD_STEPS.length - 1;
