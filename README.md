@@ -42,33 +42,45 @@ It runs entirely in the browser. There is no account, no server and no upload. E
 
 Every cat sounds a little different, and every cat uses its meows differently. Meollo does not ship with a fixed dictionary of cat sounds. Instead it learns **your** cat:
 
-1. You tap **Listen to my cat** (or play a fake meow if there is no cat nearby).
+1. You tap **Listen** (or play a fake meow if there is no cat nearby).
 2. Meollo detects a meow and works out its acoustic fingerprint.
-3. In **1. Teach**, you tap what the meow meant, for example 🍗 *Hungry / Feed Me* or 🚪 *Let Me Outside*.
-4. In **2. Translate**, new meows are compared with what you taught. Meollo ranks the likely meanings, shows how sure it is, and speaks the best one.
+3. You tap the pill at the bottom for what the meow meant, for example 🍗 *Hungry* or 🚪 *Outside*. One tap confirms a right guess, fixes a wrong one, or teaches a new meow.
+4. Every new meow is compared with what you taught that cat. Meollo shows the likely meanings, says how sure it is, and speaks the best one.
+
+There are no modes to switch between. It is one screen: a **Listen** button with a live spectrogram, a translation card, and the correction pills. The menu (☰) holds the test meows, history, cats and settings.
 
 If a meow sounds unlike anything you taught, Meollo does not guess. It says **Unknown meow** and offers a one-tap way to teach it.
 
 ## ✨ Features
 
+### One screen
+- **Listen hub.** A big **Listen** button inside two harmonic rings (they pulse while listening and turn teal), with a slim live spectrogram under it.
+- **Translation card.** The meaning, a confidence pill, the translated line, a small acoustic line (pitch, length, contour) and **Speak** and **Share** buttons. Share uses the phone's share sheet, or copies to the clipboard.
+- **Correction dock.** One row of pills at the bottom. Tap the one that matches what the meow meant. A "+1 cat" note confirms it was learned. The dashed **+** pill adds a meaning of your own.
+- **Menu (☰).** A bottom drawer with four tabs: **Test**, **History**, **Cats** and **Settings**.
+
+### Several cats
+- **A profile per cat.** Each cat has its own taught meows, history and custom meanings, and its own model. Tap a cat's pill to switch. Switching re-reads the last meow with that cat's model, silently.
+- **Add, rename, remove.** **+** next to the cat pills (or ☰ → Cats). Removing a cat deletes its meows. The last cat cannot be removed.
+- **Sound library per cat.** ☰ → Cats shows what Meollo knows about the selected cat: each meaning's count, average pitch, length and contour, with **▶** to hear one and **Forget**.
+
 ### Teaching and translating
-- **Teach by tapping.** Tag meows as *Hungry / Feed Me*, *Let Me Outside*, *Clean Litter Box*, *Play / Attention*, or a meaning of your own. About five meows per meaning works well, and you need at least two meanings to translate.
-- **Sound library.** Each taught meaning shows its sample count and its average pitch, length and contour. You can hear its phrase or forget it.
-- **Four translation voices.** *The Distinguished Narrator*, *Grumpy Victorian Butler*, *Dramatic Shakespearean Actor* and *Sassy Teenager*, each with its own pitch, speed and phrasing. Use **Hear it** to preview a voice.
-- **No cat required.** Four synthesised test meows (*Short Chirp*, *Long Low Demand*, *High Rising Plea*, *Urgent Trill*) and a **Try demo** button that loads four demo meanings. Fake meows and the demo go through the same listening pipeline as the microphone.
+- **Teach by tapping.** Tag meows as *Hungry*, *Outside*, *Litter*, *Play*, or a meaning of your own. About five meows per meaning works well. Until a cat has two meanings, new meows show as "New meow" and Meollo just asks you to tag them.
+- **Four translation voices.** *The Distinguished Narrator*, *Grumpy Victorian Butler*, *Dramatic Shakespearean Actor* and *Sassy Teenager*, each with its own pitch, speed and phrasing. Pick one at the top, and preview it in Settings.
+- **No cat required.** Four synthesised test meows (*Short Chirp*, *Long Low Demand*, *High Rising Plea*, *Urgent Trill*) and a **Try demo** button (☰ → Test) that loads four demo meanings. Fake meows and the demo go through the same listening pipeline as the microphone.
 
 ### Listening, like a bird identification app
 - **Live mel spectrogram.** A scrolling picture of the filtered microphone sound, with each detected meow shaded.
-- **Top-3 guesses with confidence bars.** Each translation lists the three most likely meanings and their confidence.
-- **Unknown meow detection.** A sound that is not close to anything taught is reported as unknown, with one-tap "Teach this as…".
-- **Meow history.** The last 50 meows, each with a spectrogram thumbnail, time, guess and ▶ replay. Tap ✓ if the guess was right, or pick the right meaning to fix it. Both turn that meow into a new example. History sits in a collapsed section so the iPhone screen stays tidy.
+- **Top-3 guesses with confidence bars.** Tap the confidence pill on the card to expand the three most likely meanings and their confidence.
+- **Unknown meow detection.** A sound that is not close to anything taught is reported as unknown, with a prompt to tap the right pill.
+- **Meow history.** In ☰ → History: the last 50 meows of the selected cat, each with a spectrogram thumbnail, time, guess and ▶ replay. Tap ✓ if the guess was right, or pick the right meaning to fix it. Both turn that meow into a new example.
 - **Time-of-day prior.** A small nudge toward *Hungry* around usual mealtimes (about 7:30 and 18:30), which can be switched off with **Use time of day**.
 - **No repeat chatter.** The same meaning is not spoken again within 10 seconds.
 
 ### Friendly and private
-- **First-run intro.** A 4-step Quick tour, a "what to do next" coach bar, plain labels, large tap targets, and clear help if the microphone is blocked.
+- **First-run intro.** A 4-step Quick tour, plain labels, tap targets of at least 44 px, readable contrast, and clear help if the microphone is blocked.
 - **How to use guide** (`guide.html`). Eight illustrated panels with Artie, a man and a woman, plus instructions, tips and a short FAQ.
-- **Offline, private storage.** Taught meows and history are stored in the browser's IndexedDB, including the short audio clip of each meow. Nothing leaves the device.
+- **Offline, private storage.** Taught meows and history are stored in the browser's IndexedDB, including the short audio clip of each meow, each tagged with its cat. Nothing leaves the device.
 - **Safe reset.** **Reset data** needs two taps, so a slip cannot erase everything.
 
 ## 🚀 Quick start
@@ -96,18 +108,19 @@ Then open <http://localhost:8080>.
 
 <a href="guide.html">Open the how to Meollo guide</a> (live: <https://iamm3ta.github.io/Meollo/guide.html>)
 
-1. **Allow the microphone.** Tap **Listen to my cat**, then **Allow** when your phone asks.
+1. **Allow the microphone.** Tap **Listen**, then **Allow** when your phone asks.
 2. **Listen.** Hold the phone about a foot (30 cm) from your cat in a quiet room.
-3. **Tag it.** In **1. Teach**, when a meow is caught, tap what it meant. The **Mic sensitivity** slider adjusts how far above the room's background noise a sound must be to count as a meow. Move it right if background noise sets it off, and left if meows are missed.
-4. **Translate.** Switch to **2. Translate**. New meows are matched against what you taught and spoken aloud.
-5. **Check and correct.** Open **🗂️ Meow history**. Replay a meow, confirm it with ✓, or fix the meaning. Meollo learns from every correction.
+3. **Tag it.** When a meow is caught, tap the pill that matches what it meant. Use the dashed **+** pill for a meaning of your own. The **Mic sensitivity** slider (☰ → Settings) adjusts how far above the room's background noise a sound must be to count as a meow. Move it right if background noise sets it off, and left if meows are missed.
+4. **Translate.** Once a cat has two meanings, new meows are matched against what you taught and spoken aloud. Tap the confidence pill for the top 3 guesses.
+5. **Check and correct.** Tap a different pill if the guess was wrong. Or open ☰ → **History**, replay a meow, confirm it with ✓, or fix the meaning. Meollo learns from every correction.
 6. **Pick a voice.** Narrator, Butler, Shakespeare or Teenager, at the top of the page.
+7. **More cats.** Tap **+** beside the cat names, give it a name, and teach it. Each cat keeps its own meows.
 
-No cat nearby? Tap **Try demo**, or tap a fake meow and tag it as if your cat had meowed. You can reopen the intro any time with **❓ Quick tour**.
+No cat nearby? Open ☰ → **Test** and tap **Try demo**, or tap a fake meow and tag it as if your cat had meowed. You can reopen the intro any time with **❓ Quick tour** in Settings.
 
 ## 👂 How it listens
 
-All audio processing happens in the browser, in `js/meollo-engine.js` and the audio code in `index.html`.
+All audio processing happens in the browser, in `js/meollo-engine.js` and the audio code in `js/meollo-app.js`.
 
 ### Pipeline
 
@@ -122,13 +135,14 @@ flowchart LR
   FEAT --> EMB["135-number fingerprint<br/>mean · spread · start/middle/end<br/>+ pitch, slope, duration"]
   EMB --> NORM["z-normalisation<br/>with shrinkage"]
   NORM --> KNN["Cosine kNN (k = 3)<br/>+ prototype check (5+ examples)<br/>+ time-of-day prior"]
+  CAT["Active cat's<br/>taught examples only"] --> KNN
   OLD["Older 5-number samples<br/>(feature version 1)"] --> LEG["Legacy matcher"]
   KNN --> MERGE["Blend"]
   LEG --> MERGE
   MERGE --> OUT{"Close enough?"}
   OUT -- yes --> SAY["Top-3 guesses<br/>speak best meaning"]
   OUT -- no --> UNK["Unknown meow<br/>one-tap teach"]
-  SAY --> HIST["Meow history<br/>IndexedDB, last 50"]
+  SAY --> HIST["Meow history<br/>IndexedDB, last 50 per cat"]
   UNK --> HIST
 ```
 
@@ -190,28 +204,29 @@ Loudness that depends on distance is removed: the means of MFCC c0 and log-RMS a
 - **Repeat suppression.** The same meaning is not spoken again within **10 s**.
 
 ### 6. Remember
-Every taught meow and every history entry is stored in IndexedDB (database `meollo`, stores `samples` and `history`) with its meaning, timestamp, **feature version**, fingerprint, the 5 legacy numbers and a short **16 kHz WAV clip**. History keeps the last **50** meows and drops the oldest.
+Every taught meow and every history entry is stored in IndexedDB (database `meollo`, stores `samples` and `history`) with its cat, its meaning, timestamp, **feature version**, fingerprint, the 5 legacy numbers and a short **16 kHz WAV clip**. History keeps the last **50** meows per cat and drops the oldest. Matching only ever looks at the selected cat's examples.
 
 Because the raw clips are kept, a future feature version can recompute every fingerprint from the audio instead of asking you to teach again.
 
 ## 🔒 Privacy
 
 - Audio is analysed live on the device and is **never uploaded**.
-- Taught meows, clips, history and settings are stored only in your browser (IndexedDB, with `localStorage` for settings).
+- Taught meows, clips and history are stored only in your browser (IndexedDB). Settings and cat names are in `localStorage`.
 - There are no accounts, analytics or API keys.
-- The only outside request is for the page itself and its libraries (Tailwind CSS and Meyda from their CDNs).
+- The app screen uses system fonts. Its only outside request is one library: Meyda 5.6.3 from jsDelivr. (The static how to Meollo guide page also loads Google Fonts.)
 - Clearing site data, or tapping **Reset data** twice, removes what Meollo has learned.
 
 ## 🔁 Data migration and reset
 
-**Migration from older versions.** Earlier versions kept taught meows as 5 numbers in `localStorage` (key `meollo_profile_v1`). On first load of the new version:
-1. The old samples are copied word for word to `localStorage` key `meollo_samples_backup_v1`. That copy is never deleted automatically.
-2. They are written to IndexedDB marked **feature version 1**.
-3. They keep counting, matched in their own space and blended with new examples (see *Match*).
+**Migration from older versions.** Earlier versions kept one profile, with taught meows as 5 numbers in `localStorage` (key `meollo_profile_v1`) and, later, in IndexedDB without a cat. On first load of this version:
+1. **Backup first.** The old profile is copied word for word to `localStorage` key `meollo_profile_backup_v1`, and any old samples to `meollo_samples_backup_v1`. These copies are never deleted automatically.
+2. **One cat is created** from the old profile. It keeps the old cat name (or becomes **Artie 🌙** if there was none), the owner name, voice, time-of-day setting and any custom meanings.
+3. Old samples are written to IndexedDB marked **feature version 1**, and every sample and history row without a cat is assigned to that first cat.
+4. The new settings (`meollo_settings_v2`) are written **last**. If anything fails halfway, the settings are not saved and the migration simply runs again next time. Rows already moved are skipped, so it is safe to repeat.
 
-Migration can run more than once safely: any old sample not yet in IndexedDB is added. Nothing is deleted unless you remove a meaning or reset.
+The old samples keep counting, matched in their own space and blended with new examples (see *Match*). Nothing is deleted unless you remove a meaning, remove a cat or reset.
 
-**Reset.** **Reset data** (desktop header or phone footer) needs two taps. It clears the taught meows, custom meanings, history, IndexedDB and the migration backup, then returns to **1. Teach**.
+**Reset.** **Reset data** (☰ → Settings) needs two taps. It clears every cat, all taught meows, custom meanings, history, the IndexedDB stores and the migration backups, then starts again with a fresh **Artie**.
 
 ## 📱 iPhone and Safari notes
 
@@ -227,14 +242,19 @@ Migration can run more than once safely: any old sample not yet in IndexedDB is 
 
 ```text
 Meollo/
-├── index.html            # Single-page app: UI, onboarding, audio graph, synthesizer, voices, storage
+├── index.html            # The single screen: markup and styles (plain CSS, system fonts, no build step)
 ├── js/
-│   └── meollo-engine.js  # Listening engine: resampler, endpoint detector, features, matching (also runs in Node)
+│   ├── meollo-engine.js  # Listening engine: resampler, endpoint detector, features, matching (also runs in Node)
+│   ├── meollo-store.js   # Settings, cats, IndexedDB, and the one-time migration (pure parts also run in Node)
+│   ├── meollo-voices.js  # The four voices, phrase templates, built-in meanings
+│   └── meollo-app.js     # Everything that touches the page: audio graph, spectrogram, fake meows,
+│                         #   card, correction dock, cats, drawer, onboarding
 ├── guide.html            # "How to use" guide with illustrated panels
 ├── test/
 │   ├── engine.test.js    # Node unit tests for the engine
+│   ├── store.test.js     # Node unit tests for cats, migration and the history cap
 │   ├── synth.js          # Deterministic synthetic meows used by the tests
-│   └── e2e.mjs           # Headless browser test (Playwright + Chrome)
+│   └── e2e.mjs           # Headless browser test at phone size (Playwright + Chrome), 84 checks
 ├── assets/
 │   ├── logo.jpg          # Logo and mascot, Artie
 │   ├── kitten.jpg        # Artie, used in the Quick tour
@@ -258,15 +278,21 @@ node test/engine.test.js
 
 These cover resampling, the endpoint detector, loudness invariance, kNN accuracy, Unknown rejection of non-meows, the time prior, prototypes, legacy matching, repeat suppression and WAV round-trips (15 checks).
 
-**Headless browser test (Playwright + Chrome):**
+**Cats, migration and history cap (Node, no dependencies):**
 
 ```bash
-npm install playwright-core          # uses /usr/bin/google-chrome, or edit the path in the file
-python3 -m http.server 8765 &
-node test/e2e.mjs http://localhost:8765/
+node test/store.test.js
 ```
 
-These cover migration of old samples, the demo, classification of fake meows, repeat suppression, Unknown and one-tap teach, the top-3 list, history (clips, confirm, correct, replay, 50-entry cap), the spectrogram, the two-tap reset, teaching from scratch, the microphone path and phone layout (22 checks).
+**Headless browser test (Playwright + Chrome, phone size 390 × 844):**
+
+```bash
+npm install playwright-core          # uses /usr/bin/google-chrome; set CHROME=/path to override
+python3 -m http.server 8765 &
+node test/e2e.mjs http://localhost:8765/        # or https://iamm3ta.github.io/Meollo/
+```
+
+These cover the one-screen layout (no scrolling, 44 px targets, 16 px inputs, text contrast), the Quick tour, the drawer and its four tabs, migration of an old profile into the first cat with the backup first, the demo, fake meows through the real pipeline, repeat suppression, Unknown, one-tap teach, confirm / fix / custom meanings from the dock, the top-3 list, history (replay, confirm, fix), the per-cat library, adding, switching, renaming and removing cats with separate models, settings, Share (with its clipboard fallback), the microphone path, the two-tap reset and zero console errors (84 checks).
 
 ## 🗺️ Roadmap
 
@@ -275,11 +301,13 @@ These cover migration of old samples, the demo, classification of fake meows, re
 - **Optional on-device model later:** a small embedding model (for example a quantised audio model running in the browser) could sit alongside the current fingerprints. It would still be trained from your taught meows and would still run on the device.
 - Feeding-time settings for the time-of-day prior, so it can follow your own schedule.
 - Export and import of a cat's taught meows as a file.
+- Cat photos for the cat pills.
 
 ## 📝 Changelog
 
 Recent changes, newest first:
 
+- **One-screen layout and multiple cats** (this release): the main screen is rebuilt as a single phone screen with a Listen hub (harmonic rings and live spectrogram), a translation card with confidence pill, top-3, Speak and Share, and a correction dock of pills that confirms, fixes or teaches with one tap. The Teach / Translate modes are gone. Real per-cat profiles (add, rename, remove; own samples, history and model), with a backed-up, repeatable migration into a first cat. A bottom drawer holds Test, History, Cats (with the library) and Settings. Tailwind and web fonts are gone (system fonts; only Meyda is loaded from a CDN). Code split into `js/meollo-store.js`, `js/meollo-voices.js` and `js/meollo-app.js`. Phone-size end-to-end tests rewritten (84 checks) plus `test/store.test.js`.
 - **Bird-app style listening** (`4c8e6b5`): live scrolling mel spectrogram with detected meows shaded; top-3 meanings with confidence bars; collapsible Meow history with clips, thumbnails, replay and confirm/fix; time-of-day prior switch; README "How it listens".
 - **Listening engine v2** (`5aaefbd`): Meyda 5.6.3 MFCC fingerprints; adaptive endpoint detector with hysteresis and pre-roll; band-pass filtering; AudioWorklet capture; IndexedDB storage with lossless migration of older samples; kNN matching with Unknown detection and one-tap teaching; repeat suppression; iOS audio unlock; unit and browser tests.
 - **"Human" default** (`b6da334`): the owner name starts as "Human"; license holder set to Memetic Media.

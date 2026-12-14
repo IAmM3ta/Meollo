@@ -1,98 +1,282 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <!-- Pinch-zoom stays enabled (accessibility). Every text field is 16px so iOS Safari never auto-zooms on focus. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#121620" />
+  <meta name="theme-color" content="#0c0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Meollo — Universal Cat Translator</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & Space Grotesk -->
   <link rel="icon" type="image/png" href="assets/favicon.png" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
   <meta property="og:title" content="Meollo — Universal Cat Translator" />
   <meta property="og:image" content="https://iamm3ta.github.io/Meollo/assets/logo.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            display: ['Space Grotesk', 'sans-serif'],
-          },
-          colors: {
-            stone: {
-              850: '#1f1c1a',
-              900: '#171412',
-              950: '#0f0d0c',
-            },
-            amber: {
-              450: '#f59e0b',
-            }
-          }
-        }
-      }
-    }
-  </script>
   <style>
-    /* Custom subtle scrollbar and pulse animations */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
+    /* ==========================================================================
+       MEOLLO: single-screen app shell (plain CSS, no framework, system fonts).
+       Layout, top to bottom: top bar · cat pills · listen hub + translation card
+       · correction dock. A bottom drawer holds everything else.
+       ========================================================================== */
+    :root {
+      --bg: #0c0d12;
+      --surface: #161822;
+      --surface-2: #1f2230;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f4f5f8;
+      --muted: #9a9fb4;          /* 6.4:1 on --bg, 5.6:1 on --surface (WCAG AA) */
+      --accent: #ff7a45;
+      --accent-glow: rgba(255, 122, 69, 0.32);
+      --teal: #38d9a9;
+      --danger: #ff7b7b;
+      --radius-lg: 22px;
+      --radius-pill: 999px;
+      --safe-top: env(safe-area-inset-top, 14px);
+      --safe-bottom: env(safe-area-inset-bottom, 16px);
     }
-    ::-webkit-scrollbar-track {
-      background: #171412;
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body {
+      height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      -webkit-text-size-adjust: 100%;
     }
-    ::-webkit-scrollbar-thumb {
-      background: #3f3a36;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #57504a;
-    }
-    @keyframes pulseRing {
-      0% { transform: scale(0.95); opacity: 0.8; }
-      70% { transform: scale(1.12); opacity: 0; }
-      100% { transform: scale(1.12); opacity: 0; }
-    }
-    .animate-pulse-ring {
-      animation: pulseRing 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    button, select, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+    /* ---- App shell ---- */
+    .app {
+      height: 100dvh; max-width: 460px; margin: 0 auto;
+      padding: calc(var(--safe-top) + 6px) 16px calc(var(--safe-bottom) + 10px);
+      display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 12px;
     }
 
-    /* ---- UX pass (mobile-first) ----
-       iOS Safari zooms the page when a focused field uses text smaller than 16px,
-       so phone-sized screens get 16px inputs. */
-    @media (max-width: 640px) {
-      input[type="text"], select { font-size: 16px !important; }
+    /* ---- 1. Top bar ---- */
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .top-controls { display: flex; align-items: center; gap: 8px; }
+    .persona-select {
+      appearance: none; -webkit-appearance: none; background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: var(--radius-pill);
+      padding: 0 14px; height: 44px; font-size: 16px; font-weight: 500; max-width: 168px; text-overflow: ellipsis;
     }
-    /* Bottom padding keeps content clear of the iPhone home bar. */
-    body { padding-bottom: max(3rem, env(safe-area-inset-bottom)); }
-    /* Keyboard focus ring for every button/link/field (accessibility). */
-    :focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
-    /* Onboarding dialog: sits above the app but below the launch splash (z-index 9999). */
-    #onboardOverlay { position: fixed; inset: 0; z-index: 9000; display: none; align-items: flex-end; justify-content: center;
-      background: rgba(10, 12, 18, 0.82); padding: 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-    #onboardOverlay.open { display: flex; }
-    @media (min-width: 640px) { #onboardOverlay { align-items: center; } }
-    .onboard-dot { width: 10px; height: 10px; border-radius: 9999px; background: #44403c; transition: background .2s, transform .2s; }
-    .onboard-dot.active { background: #f59e0b; transform: scale(1.25); }
+    .icon-btn {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 50%;
+      width: 44px; height: 44px; display: grid; place-items: center; font-size: 1.1rem;
+    }
+
+    /* ---- 2. Cat switcher pills ---- */
+    .cat-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+    .cat-bar { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
+    .cat-bar::-webkit-scrollbar { display: none; }
+    .cat-pill {
+      flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 8px 14px; border-radius: var(--radius-pill);
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      font-size: 0.86rem; font-weight: 600; white-space: nowrap; transition: all 0.2s ease;
+    }
+    .cat-pill.active { background: var(--surface-2); color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-glow); }
+    .cat-name { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; }
+    .cat-count { font-size: 0.72rem; padding: 1px 7px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+    .cat-pill.active .cat-count { background: var(--accent-glow); color: #ffb08f; }
+    .add-cat { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 1.2rem; }
+
+    /* ---- 3. Stage: listen hub + translation card ---- */
+    .stage { display: flex; flex-direction: column; align-items: center; min-height: 0; gap: 10px; }
+    .listen-hub { position: relative; flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+    .hub-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
+    .harmonic-ring {
+      position: absolute; width: 164px; height: 164px; width: min(164px, 82cqmin); height: min(164px, 82cqmin);
+      border-radius: 50%; border: 1.5px solid rgba(255, 122, 69, 0.3);
+      transition: transform 0.12s ease-out, border-color 0.2s ease; pointer-events: none;
+    }
+    .harmonic-ring.outer {
+      width: 198px; height: 198px; width: min(198px, 99cqmin); height: min(198px, 99cqmin);
+      border-style: dashed; border-color: rgba(56, 217, 169, 0.22);
+    }
+    .listening .harmonic-ring { animation: pulseRing 2.2s infinite ease-in-out; border-color: var(--accent); }
+    .listening .harmonic-ring.outer { animation: spinSlow 14s linear infinite; border-color: rgba(56, 217, 169, 0.5); }
+    .hearing .harmonic-ring { border-color: var(--teal); transform: scale(1.1); animation: none; }
+    @keyframes pulseRing { 0%, 100% { transform: scale(0.96); opacity: 0.55; } 50% { transform: scale(1.08); opacity: 1; } }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .listening .harmonic-ring, .listening .harmonic-ring.outer { animation: none; } }
+
+    .listen-btn {
+      position: relative; z-index: 2; width: 126px; height: 126px; width: min(126px, 64cqmin); height: min(126px, 64cqmin);
+      border-radius: 50%; border: none;
+      background: radial-gradient(circle at 30% 25%, #ff9366, var(--accent)); color: #111;
+      font-weight: 800; font-size: 0.95rem; letter-spacing: -0.01em;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      box-shadow: 0 12px 32px var(--accent-glow); transition: transform 0.15s ease;
+    }
+    .listen-btn:active { transform: scale(0.95); }
+    .listen-btn.active { background: radial-gradient(circle at 30% 25%, #63e6be, var(--teal)); box-shadow: 0 12px 34px rgba(56, 217, 169, 0.35); }
+    .listen-sub { font-size: 0.72rem; font-weight: 700; opacity: 0.85; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Live mel spectrogram: a slim strip under the rings */
+    .spectro { position: relative; height: 52px; flex: 0 0 52px; border-radius: 14px; overflow: hidden; background: #0c0d12; border: 1px solid var(--border); }
+    .spectro canvas { display: block; width: 100%; height: 100%; }
+    .spectro-hint { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 0.72rem; color: var(--muted); pointer-events: none; }
+    .spectro.has-audio .spectro-hint { display: none; }
+
+    /* Translation card */
+    .translation-card {
+      width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto;
+    }
+    .card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.8rem; }
+    .intent-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--teal); min-width: 0; }
+    .intent-badge.unknown { color: #ffb347; }
+    .intent-badge.idle { color: var(--muted); }
+    .confidence-pill {
+      padding: 4px 10px; min-height: 28px; border-radius: var(--radius-pill); border: 0;
+      background: rgba(56, 217, 169, 0.14); color: var(--teal); font-weight: 600; font-size: 0.74rem; white-space: nowrap;
+    }
+    .confidence-pill.unknown { background: rgba(255, 179, 71, 0.14); color: #ffb347; }
+    .confidence-pill[disabled] { cursor: default; }
+    .confidence-pill .chev { display: inline-block; margin-left: 4px; transition: transform 0.2s; }
+    .confidence-pill[aria-expanded="true"] .chev { transform: rotate(180deg); }
+    .quote-text { font-size: 1.04rem; line-height: 1.35; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+    .quote-text.idle { font-weight: 500; color: var(--muted); font-size: 0.92rem; }
+    .card-hint { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+    .top3 { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px; border-top: 1px solid var(--border); }
+    .top3-row { display: flex; align-items: center; gap: 8px; font-size: 0.76rem; }
+    .top3-name { width: 8.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    .top3-row.best .top3-name { color: var(--text); font-weight: 600; }
+    .top3-track { flex: 1; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .top3-bar { height: 100%; border-radius: 99px; background: #6b7087; }
+    .top3-row.best .top3-bar { background: var(--teal); }
+    .top3-val { width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .top3-note { font-size: 0.72rem; color: var(--muted); }
+    .card-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+    .acoustic-mini { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+    .action-pair { display: flex; gap: 6px; flex: 0 0 auto; }
+    .mini-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-pill);
+      padding: 0 14px; min-height: 44px; font-size: 0.8rem; font-weight: 600;
+    }
+    .mini-btn[disabled] { opacity: 0.45; cursor: default; }
+
+    /* ---- 4. Correction dock ---- */
+    .correction-dock { display: flex; flex-direction: column; gap: 6px; }
+    .dock-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.76rem; color: var(--muted); padding: 0 2px; min-height: 1.2em; }
+    #learnToast { color: var(--teal); font-weight: 700; white-space: nowrap; }
+    .pill-grid { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+    .pill-grid::-webkit-scrollbar { display: none; }
+    .tag-pill {
+      flex: 1 0 66px; min-height: 58px; scroll-snap-align: start; background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); border-radius: 14px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 3px; font-size: 0.74rem; font-weight: 600; transition: all 0.15s ease;
+    }
+    .tag-pill .emoji { font-size: 1.15rem; line-height: 1; }
+    .tag-pill .lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag-pill.guess { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-glow); }
+    .tag-pill.confirmed { border-color: var(--teal); background: rgba(56, 217, 169, 0.14); color: var(--teal); }
+    .tag-pill.add { color: var(--muted); border-style: dashed; flex: 0 0 62px; }
+    .tag-pill:active { transform: scale(0.96); }
+    .new-meaning { display: flex; gap: 6px; }
+    .new-meaning input {
+      flex: 1; min-width: 0; min-height: 48px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 0 14px; font-size: 16px; color: var(--text);
+    }
+    .btn {
+      min-height: 48px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-weight: 600; font-size: 0.86rem;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #17100c; }
+    .btn.danger { border-color: rgba(255, 123, 123, 0.5); color: var(--danger); }
+    .btn.armed { background: rgba(255, 123, 123, 0.16); border-color: var(--danger); color: var(--danger); }
+    .btn[disabled] { opacity: 0.45; cursor: default; }
+
+    /* ---- Bottom drawer ---- */
+    .drawer-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); opacity: 0; pointer-events: none; transition: opacity 0.25s ease; z-index: 20; }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; left: 50%; bottom: 0; transform: translate(-50%, 100%); width: 100%; max-width: 460px;
+      height: 78dvh; background: var(--surface); border-top: 1px solid var(--border); border-radius: 24px 24px 0 0;
+      display: flex; flex-direction: column; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); z-index: 30; visibility: hidden;
+    }
+    .drawer.open { transform: translate(-50%, 0); visibility: visible; }
+    .drawer-top { padding: 10px 14px 0; flex: 0 0 auto; }
+    .drawer-handle { width: 38px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.22); margin: 0 auto 8px; }
+    .drawer-head { display: flex; align-items: center; gap: 6px; }
+    .tabs { display: flex; flex: 1; gap: 4px; background: var(--bg); border-radius: 14px; padding: 3px; }
+    .tab { flex: 1; min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+    .tab[aria-selected="true"] { background: var(--surface-2); color: var(--text); }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 8px 18px calc(var(--safe-bottom) + 16px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .drawer h3 { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 0 8px; }
+    .drawer p.note { font-size: 0.78rem; color: var(--muted); line-height: 1.45; margin: 4px 0 8px; }
+    .sim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sim-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 14px;
+      padding: 10px; min-height: 58px; text-align: left; font-size: 0.84rem; font-weight: 600;
+    }
+    .sim-btn small { display: block; color: var(--muted); font-weight: 400; font-size: 0.72rem; margin-top: 2px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .row.between { justify-content: space-between; }
+    .stack { display: flex; flex-direction: column; gap: 8px; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted); }
+    .field input[type="text"], .field select {
+      min-height: 48px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 0 12px; font-size: 16px; color: var(--text);
+    }
+    .switch { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-size: 0.84rem; line-height: 1.35; cursor: pointer; padding: 6px 0; }
+    .switch input { width: 22px; height: 22px; margin-top: 1px; accent-color: var(--teal); flex: 0 0 auto; }
+    .switch small { display: block; color: var(--muted); font-size: 0.74rem; margin-top: 2px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); height: 32px; }
+    .card-row {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .card-row .grow { flex: 1; min-width: 0; }
+    .card-row .title { font-weight: 600; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card-row .sub { font-size: 0.74rem; color: var(--muted); }
+    .card-row img { border-radius: 6px; border: 1px solid var(--border); flex: 0 0 auto; }
+    .sq-btn { min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); font-size: 0.9rem; }
+    .sq-btn.ok { color: var(--teal); border-color: rgba(56, 217, 169, 0.4); }
+    .sq-btn.warn { color: var(--danger); }
+    .card-row select { min-height: 44px; max-width: 104px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; font-size: 16px; color: var(--text); padding: 0 6px; }
+    .card-row input[type="text"] { min-height: 44px; width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 0 10px; font-size: 16px; color: var(--text); }
+    .empty { font-size: 0.84rem; color: var(--muted); padding: 14px; border: 1px dashed var(--border); border-radius: 14px; text-align: center; }
+
+    /* ---- Toasts, mic help, onboarding ---- */
+    #toastContainer { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-top) + 56px); width: min(92vw, 420px); z-index: 60; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; font-size: 0.82rem; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); transition: opacity 0.3s, transform 0.3s; }
+    .toast.success { border-color: rgba(56, 217, 169, 0.5); }
+    .toast.warning { border-color: rgba(255, 179, 71, 0.55); }
+    .toast.out { opacity: 0; transform: translateY(-6px); }
+    .overlay { position: fixed; inset: 0; display: none; align-items: flex-end; justify-content: center; background: rgba(8, 9, 13, 0.82); padding: 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+    .overlay.open { display: flex; }
+    #onboardOverlay { z-index: 9000; }
+    #micHelp { z-index: 8000; }
+    .sheet { width: 100%; max-width: 440px; max-height: 92dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 24px; padding: 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+    .sheet h2 { font-size: 1.35rem; margin-bottom: 8px; letter-spacing: -0.02em; }
+    .sheet p { font-size: 0.9rem; line-height: 1.5; color: #d5d8e6; margin-bottom: 8px; }
+    .sheet .count { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+    .onboard-dots { display: flex; justify-content: center; gap: 8px; margin: 14px 0; }
+    .onboard-dot { width: 10px; height: 10px; border-radius: 99px; background: #3a3e52; transition: background 0.2s, transform 0.2s; }
+    .onboard-dot.active { background: var(--accent); transform: scale(1.25); }
+    .sheet-actions { display: flex; gap: 8px; }
+    .sheet-actions .btn { min-height: 52px; }
+    .sheet-actions .btn.primary { flex: 1; }
+    .onboard-img { margin-bottom: 8px; }
+    .onboard-img img { border-radius: 16px; display: block; }
+    .link-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 14px; border: 1px solid var(--border); color: #ffb08f; font-weight: 600; font-size: 0.88rem; text-decoration: none; background: var(--surface-2); }
   </style>
 </head>
-<body class="bg-stone-950 text-stone-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200 pb-12">
+<body>
   <!-- ===== Launch splash =====
-       Shows the Meollo logo and plays assets/launch.m4a (3.4 s) on launch.
-       Browsers (iOS Safari especially) block audio until the user interacts,
-       so we try to autoplay first; if that is refused, the splash waits for a
-       tap, which plays the sound and also counts as the gesture that lets the
-       app's microphone / Web Audio features start later. -->
-  <div id="launch-splash" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#121620;cursor:pointer;transition:opacity .6s ease">
+       Shows the logo and plays assets/launch.m4a (3.4 s). iOS Safari blocks audio until the first tap,
+       so if autoplay is refused the splash waits for a tap, which plays the sound and counts as the
+       gesture that later lets the microphone and speech start. -->
+  <div id="launch-splash" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0c0d12;cursor:pointer;transition:opacity .6s ease">
     <img src="assets/logo.jpg" alt="Meollo — Universal Cat Translator" style="width:min(80vw,460px);height:auto;border-radius:24px" />
-    <p id="launch-hint" style="margin-top:20px;color:#a8a29e;font:500 14px Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:0;transition:opacity .4s">Tap to enter</p>
+    <p id="launch-hint" style="margin-top:20px;color:#a8a29e;font:500 14px -apple-system,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:0;transition:opacity .4s">Tap to enter</p>
   </div>
   <audio id="launch-sound" src="assets/launch.m4a" preload="auto" playsinline></audio>
   <script>
@@ -125,2293 +309,190 @@
     })();
   </script>
 
-
-  <!-- Top Navigation & Cat/Owner Setup Header -->
-  <!-- Header is only sticky on large screens: on a phone the stacked controls would cover a third of the screen. -->
-  <header class="border-b border-stone-800/80 bg-stone-900/90 backdrop-blur-md lg:sticky lg:top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-      <!-- Brand -->
-      <div class="flex items-center justify-between lg:flex-none">
-        <div class="flex items-center gap-3">
-          <img src="assets/icon.jpg" alt="Meollo logo" class="w-10 h-10 rounded-2xl object-cover shadow-lg shadow-amber-500/20" />
-          <div>
-            <div class="flex items-center gap-2">
-              <h1 class="font-display font-bold text-xl tracking-tight text-white">Meollo</h1>
-              <span class="hidden xl:inline text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">Bioacoustic AI</span>
-            </div>
-            <p class="text-xs text-stone-400">Teach it your cat's meows. It talks back.</p>
-          </div>
-        </div>
-
+  <main class="app" id="app">
+    <!-- 1. Top bar: brand, voice, drawer button -->
+    <header class="topbar">
+      <div class="brand"><span class="brand-dot"></span><span>Meollo</span></div>
+      <div class="top-controls">
+        <select class="persona-select" id="personaSelect" aria-label="Translation voice">
+          <option value="narrator" title="The Distinguished Narrator">🎙️ Narrator</option>
+          <option value="butler" title="Grumpy Victorian Butler">🎩 Butler</option>
+          <option value="shakespeare" title="Dramatic Shakespearean Actor">🎭 Shakespeare</option>
+          <option value="teenager" title="Sassy Teenager">🙄 Teenager</option>
+        </select>
+        <button class="icon-btn" id="openDrawerBtn" aria-label="Open menu: test, history, cats, settings" aria-haspopup="dialog">☰</button>
       </div>
+    </header>
 
-      <!-- Help row: re-open onboarding (Quick tour) and open the How to use page.
-           Every button is at least 44px tall so it is easy to hit with a thumb. -->
-      <div class="flex items-center gap-2 lg:flex-none">
-        <button id="howToBtn" type="button"
-          class="min-h-[44px] px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-sm font-semibold transition active:scale-95">
-          ❓ Quick tour
-        </button>
-        <a id="guideLink" href="guide.html"
-          class="min-h-[44px] px-4 inline-flex items-center rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 text-sm font-semibold transition active:scale-95">
-          📖 How to use
-        </a>
-      </div>
-
-      <!-- Cat, Owner & Persona Controls -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-center gap-2.5">
-        <!-- Cat Name -->
-        <div class="bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2.5 flex items-center gap-2 focus-within:border-amber-500/60 transition">
-          <span class="text-xs text-stone-400 font-medium whitespace-nowrap">Cat:</span>
-          <input id="catNameInput" type="text" value="RoMeow" maxlength="24"
-            class="bg-transparent text-sm font-semibold text-amber-300 focus:outline-none w-full lg:w-20" placeholder="Cat Name" />
-        </div>
-
-        <!-- Owner Name -->
-        <div class="bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2.5 flex items-center gap-2 focus-within:border-amber-500/60 transition">
-          <span class="text-xs text-stone-400 font-medium whitespace-nowrap">Human:</span>
-          <input id="ownerNameInput" type="text" value="Human" maxlength="24"
-            class="bg-transparent text-sm font-semibold text-stone-100 focus:outline-none w-full lg:w-20" placeholder="Your Name" />
-        </div>
-
-        <!-- Voice Persona Selector + Test Button -->
-        <div class="flex items-center gap-1.5 col-span-2 sm:col-span-1">
-          <div class="bg-stone-950/80 border border-stone-800 rounded-xl px-2.5 py-2.5 flex items-center gap-2 flex-1 focus-within:border-amber-500/60 transition">
-            <span class="text-xs text-stone-400 font-medium whitespace-nowrap">Voice:</span>
-            <select id="personaSelect" class="bg-transparent text-sm font-medium text-stone-100 focus:outline-none w-full lg:w-40 cursor-pointer">
-              <option value="narrator" class="bg-stone-900">The Distinguished Narrator</option>
-              <option value="butler" class="bg-stone-900">Grumpy Victorian Butler</option>
-              <option value="shakespeare" class="bg-stone-900">Dramatic Shakespearean Actor</option>
-              <option value="teenager" class="bg-stone-900">Sassy Teenager</option>
-            </select>
-          </div>
-          <button id="testVoiceBtn" title="Hear a sample of the selected voice"
-            class="px-3 min-h-[44px] rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-amber-400 border border-stone-700 text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
-            </svg>
-            <span>Hear it</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <!-- Notification Toast Banner (Replaces alert) -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
-
-  <!-- Main Workspace Grid -->
-  <main class="max-w-6xl mx-auto px-4 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-    <!-- ===== Coach bar: always says what to do next (updated by updateCoach()) ===== -->
-    <div id="coachBar" class="lg:col-span-12 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3" role="status" aria-live="polite">
-      <p id="coachMsg" class="flex-1 text-sm sm:text-base font-semibold text-amber-100 leading-snug">Welcome! Tap Listen to start.</p>
-      <button id="coachAction" type="button" class="hidden min-h-[44px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-sm font-bold transition active:scale-95 whitespace-nowrap"></button>
+    <!-- 2. Cat switcher: one pill per cat with its number of taught examples (filled in by renderCats()) -->
+    <div class="cat-row">
+      <nav class="cat-bar" id="catBar" aria-label="Cats"></nav>
+      <button class="cat-pill add-cat" id="addCatBtn" aria-label="Add a cat" title="Add a cat">+</button>
     </div>
 
-
-    <!-- LEFT COLUMN: Acoustic Sensor & Meow Simulator (7 cols) -->
-    <!-- On phones this wrapper is "display: contents" and each card has an order-N class, so the flow reads
-         top to bottom: modes → listen → latest meow → tag/translate → library. On large screens it is a normal column. -->
-    <section class="contents lg:flex lg:col-span-7 lg:flex-col gap-5">
-
-      <!-- Mode Switcher Card -->
-      <div class="order-1 lg:order-none bg-stone-900 border border-stone-800 rounded-2xl p-2 flex items-center justify-between gap-2 shadow-xl">
-        <button id="modeTrainBtn"
-          class="flex-1 min-h-[48px] py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-amber-500 text-stone-950 shadow-md">
-          <span>🎓</span>
-          <span>1. Teach</span>
-        </button>
-        <button id="modeTranslateBtn"
-          class="flex-1 min-h-[48px] py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all text-stone-400 hover:text-stone-200 hover:bg-stone-800/60">
-          <span>🗣️</span>
-          <span>2. Translate</span>
-          <span id="readyBadge" title="Ready to translate" aria-label="Ready to translate" class="hidden text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-950/70 text-emerald-300 border border-emerald-500/40">✓</span>
-        </button>
-      </div>
-
-      <!-- Live Acoustic Visualizer & Mic Controls -->
-      <div class="order-2 lg:order-none bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl relative overflow-hidden">
-        <!-- Status Bar -->
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div class="flex items-center gap-2.5">
-            <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-stone-600"></span>
-            <span id="statusText" class="text-xs font-semibold uppercase tracking-wider text-stone-400">Not listening — tap the big button below</span>
-          </div>
-
-          <!-- Sensitivity Threshold Slider -->
-          <div class="flex items-center gap-2 bg-stone-950/70 px-3 py-1.5 rounded-xl border border-stone-800/80">
-            <label for="thresholdSlider" class="text-xs text-stone-400 font-medium" title="Raise it if background noise sets it off. Lower it if it misses meows.">Mic sensitivity:</label>
-            <input id="thresholdSlider" type="range" min="0.02" max="0.35" step="0.01" value="0.08"
-              class="w-24 h-8 accent-amber-500 cursor-pointer" title="Raise it if background noise sets it off. Lower it if it misses meows." />
-            <span id="thresholdVal" class="text-xs font-mono text-amber-400 w-12">+0 dB</span>
-          </div>
-        </div>
-
-        <!-- Canvas Waveform / Frequency Visualizer -->
-        <div class="relative w-full h-44 bg-stone-950 rounded-2xl border border-stone-800/90 overflow-hidden mb-4">
-          <canvas id="audioCanvas" class="w-full h-full block"></canvas>
-
-          <!-- Overlay hint when idle -->
-          <div id="canvasOverlay" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-4">
-            <p class="text-sm font-medium text-stone-300">Waiting for a meow…</p>
-            <p class="text-xs text-stone-400 mt-1">Tap <strong>Listen</strong>, or try a fake meow below</p>
-          </div>
-
-          <!-- Recording / Capturing Badge -->
-          <div id="capturingBadge" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-            Hearing a meow…
-          </div>
-        </div>
-
-        <!-- Primary Mic Button -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <button id="micToggleBtn"
-            class="flex-1 min-h-[60px] py-4 px-5 rounded-2xl font-bold text-base bg-amber-500 hover:bg-amber-400 text-stone-950 border border-amber-400 transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-amber-500/20 active:scale-[0.99]">
-            <svg id="micIcon" class="w-6 h-6 text-stone-950" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
-            </svg>
-            <span id="micBtnLabel">Listen to my cat</span>
-          </button>
-
-          <button id="demoAutoSeedBtn" title="Load 4 sample meanings so you can try Translate right away (no cat needed)"
-            class="min-h-[52px] py-3 px-4 rounded-2xl font-medium text-sm bg-stone-950 hover:bg-stone-800 text-stone-300 border border-stone-800 transition flex items-center justify-center gap-1.5">
-            <span>⚡</span>
-            <span>Try demo (no cat needed)</span>
+    <!-- 3. Stage: listen hub (rings, big button, live spectrogram) and the translation card -->
+    <section class="stage">
+      <div class="listen-hub" id="listenHub">
+        <div class="hub-stage">
+          <div class="harmonic-ring outer"></div>
+          <div class="harmonic-ring"></div>
+          <button class="listen-btn" id="micToggleBtn" aria-pressed="false">
+            <span id="listenLabel">LISTEN</span>
+            <span class="listen-sub" id="listenSub">Tap for Artie</span>
           </button>
         </div>
-
-        <!-- First-time helper text under the primary button -->
-        <p class="mt-3 text-xs text-stone-400 leading-relaxed">
-          First time? Your phone will ask to use the microphone. Tap <strong class="text-stone-200">Allow</strong>.
-          Audio is analyzed live on this device and never uploaded.
-        </p>
-
-        <!-- Friendly microphone-problem panel (filled in by showMicHelp(); hidden until something goes wrong) -->
-        <div id="micHelp" class="hidden mt-3 rounded-2xl border border-rose-500/40 bg-rose-950/40 p-4 text-sm text-rose-100" role="alert">
-          <p id="micHelpTitle" class="font-bold mb-1"></p>
-          <div id="micHelpBody" class="text-xs leading-relaxed text-rose-200/90 space-y-1.5"></div>
-          <button id="micHelpClose" type="button" class="mt-3 min-h-[44px] px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 text-xs font-semibold border border-stone-700">Got it. I'll use the fake meows for now</button>
-        </div>
-
-        <!-- No-Cat Test Deck (Simulated Meows routed through the real Web Audio Analyzer) -->
-        <div class="mt-5 pt-5 border-t border-stone-800/80">
-          <div class="flex items-center justify-between mb-3">
-            <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <span>🎛️ No cat nearby? Tap a fake meow</span>
-              </h3>
-              <p class="text-xs text-stone-400 mt-0.5">Plays a pretend meow through the same analyzer. Great for practising.</p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <button data-sim="chirp"
-              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-base">😺</span>
-                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">0.45s</span>
-              </div>
-              <div class="text-xs font-semibold text-stone-200">Short Chirp</div>
-              <div class="text-[11px] text-stone-500 mt-0.5">Rising • ~620 Hz</div>
-            </button>
-
-            <button data-sim="demand"
-              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-base">😾</span>
-                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">1.45s</span>
-              </div>
-              <div class="text-xs font-semibold text-stone-200">Long Low Demand</div>
-              <div class="text-[11px] text-stone-500 mt-0.5">Falling • ~310 Hz</div>
-            </button>
-
-            <button data-sim="plea"
-              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-base">🥺</span>
-                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">1.05s</span>
-              </div>
-              <div class="text-xs font-semibold text-stone-200">High Rising Plea</div>
-              <div class="text-[11px] text-stone-500 mt-0.5">Steep Rise • ~740 Hz</div>
-            </button>
-
-            <button data-sim="trill"
-              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-base">🙀</span>
-                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">0.85s</span>
-              </div>
-              <div class="text-xs font-semibold text-stone-200">Urgent Trill</div>
-              <div class="text-[11px] text-stone-500 mt-0.5">Warble • ~510 Hz</div>
-            </button>
-          </div>
+        <div class="spectro" id="spectro" role="img" aria-label="Live spectrogram of the microphone sound">
+          <canvas id="audioCanvas"></canvas>
+          <span class="spectro-hint" id="spectroHint">Live spectrogram</span>
         </div>
       </div>
 
-      <!-- Trained Sound Imprint Library -->
-      <div class="order-5 lg:order-none bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl">
-        <div class="flex items-center justify-between mb-4">
-          <div>
-            <h2 class="font-display font-bold text-base text-white flex items-center gap-2">
-              <span>🧬</span>
-              <span>What Meollo knows about <span class="dynamic-cat-name">RoMeow</span></span>
-            </h2>
-            <p class="text-xs text-stone-400 mt-0.5">The meows you have taught it, grouped by meaning</p>
-          </div>
-          <button id="desktopResetBtn"
-            class="hidden lg:inline-flex items-center gap-1.5 text-xs font-medium text-stone-400 hover:text-rose-400 px-3 py-1.5 rounded-xl border border-stone-800 hover:border-rose-500/40 transition">
-            <span>Reset data</span>
+      <article class="translation-card" id="translationCard" aria-live="polite">
+        <div class="card-meta">
+          <span class="intent-badge idle" id="intentBadge">🐾 Nothing heard yet</span>
+          <button class="confidence-pill" id="confidencePill" aria-expanded="false" aria-controls="top3Panel" disabled hidden>
+            <span id="confidenceText">—</span><span class="chev" aria-hidden="true">▾</span>
           </button>
         </div>
-
-        <div id="imprintLibraryContainer" class="space-y-3">
-          <!-- Populated dynamically via JS -->
+        <div class="top3" id="top3Panel" hidden></div>
+        <p class="quote-text idle" id="quoteText">Tap Listen and let your cat talk. No cat nearby? Open the menu (☰) and try a fake meow.</p>
+        <p class="card-hint" id="cardHint"><a id="guideLinkCard" href="guide.html">Open the how to Meollo guide</a></p>
+        <div class="card-actions">
+          <span class="acoustic-mini" id="acousticMini"></span>
+          <div class="action-pair">
+            <button class="mini-btn" id="replayBtn" disabled>🔊 Speak</button>
+            <button class="mini-btn" id="shareBtn" disabled>↗ Share</button>
+          </div>
         </div>
-      </div>
+      </article>
     </section>
 
-    <!-- RIGHT COLUMN: Training Prompt OR Live Translation Output (5 cols) -->
-    <section class="contents lg:flex lg:col-span-5 lg:flex-col gap-5">
-
-      <!-- Acoustic Fingerprint Readout Card (Always visible when a meow was recently captured) -->
-      <div class="order-3 lg:order-none bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-stone-400">Latest meow heard</h3>
-          <span id="captureTimestamp" class="text-[11px] font-mono text-stone-500">None yet</span>
-        </div>
-
-        <div id="emptyVectorState" class="py-6 text-center border border-dashed border-stone-800 rounded-2xl bg-stone-950/40">
-          <p class="text-sm text-stone-300">No meows heard yet.</p>
-          <p class="text-xs text-stone-400 mt-1">Tap <strong>Listen</strong> while your cat talks, or tap a fake meow.</p>
-        </div>
-
-        <div id="vectorMetricsGrid" class="hidden grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
-          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
-            <div class="text-[11px] text-stone-400">Pitch</div>
-            <div id="metricPitch" class="text-base font-display font-bold text-amber-400 mt-0.5">-- Hz</div>
-          </div>
-          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
-            <div class="text-[11px] text-stone-400">Duration</div>
-            <div id="metricDuration" class="text-base font-display font-bold text-stone-100 mt-0.5">-- s</div>
-          </div>
-          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
-            <div class="text-[11px] text-stone-400">Shape</div>
-            <div id="metricSlope" class="text-base font-display font-bold text-emerald-400 mt-0.5">--</div>
-          </div>
-          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
-            <div class="text-[11px] text-stone-400">Brightness</div>
-            <div id="metricCentroid" class="text-base font-display font-bold text-sky-400 mt-0.5">-- Hz</div>
-          </div>
-        </div>
+    <!-- 4. Correction dock: tap what the meow meant. Confirms a right guess, fixes a wrong one, or teaches a new one. -->
+    <footer class="correction-dock">
+      <div class="dock-label">
+        <span id="dockPrompt">Tap what Artie wants, after a meow</span>
+        <span id="learnToast" aria-live="polite"></span>
       </div>
-
-      <!-- PANEL A: TRAINING MODE ("Teach Meollo") -->
-      <div id="trainPanel" class="order-4 lg:order-none bg-stone-900 border border-amber-500/30 rounded-3xl p-5 shadow-xl transition-all">
-        <div class="flex items-center gap-2.5 mb-2">
-          <span class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center font-bold">?</span>
-          <div>
-            <h2 class="font-display font-bold text-lg text-white">What did <span class="dynamic-cat-name text-amber-400">RoMeow</span> want?</h2>
-            <p class="text-xs text-stone-400">After a meow is heard, tap what it meant. Repeat about 5 times per meaning.</p>
-          </div>
-        </div>
-
-        <!-- Quick-Tap Intent Chips -->
-        <div id="intentChipsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4 transition-opacity">
-          <button data-intent="hungry"
-            class="intent-chip-btn min-h-[56px] p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
-            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
-              <span class="text-lg">🍗</span>
-              <span>Hungry / Feed Me</span>
-            </span>
-            <span id="badge-hungry" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
-          </button>
-
-          <button data-intent="outside"
-            class="intent-chip-btn min-h-[56px] p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
-            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
-              <span class="text-lg">🚪</span>
-              <span>Let Me Outside</span>
-            </span>
-            <span id="badge-outside" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
-          </button>
-
-          <button data-intent="litter"
-            class="intent-chip-btn min-h-[56px] p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
-            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
-              <span class="text-lg">🧹</span>
-              <span>Clean Litter Box</span>
-            </span>
-            <span id="badge-litter" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
-          </button>
-
-          <button data-intent="attention"
-            class="intent-chip-btn min-h-[56px] p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
-            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
-              <span class="text-lg">🧶</span>
-              <span>Play / Attention</span>
-            </span>
-            <span id="badge-attention" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
-          </button>
-        </div>
-
-        <!-- Custom Intent Input -->
-        <form id="customIntentForm" class="mt-4 pt-4 border-t border-stone-800/80 flex gap-2">
-          <input id="customIntentInput" type="text" maxlength="32" placeholder="Or type custom intent (e.g., Treats!)..."
-            class="flex-1 min-w-0 bg-stone-950 border border-stone-800 rounded-xl px-3.5 py-3 text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-500/60" />
-          <button type="submit"
-            class="px-4 min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-sm transition active:scale-95 whitespace-nowrap">
-            Save Tag
-          </button>
-        </form>
-
-        <!-- Helpful Tip -->
-        <div class="mt-4 p-3 rounded-2xl bg-stone-950/70 border border-stone-800/70 text-xs text-stone-400 leading-relaxed">
-          <strong class="text-stone-200">Quick start:</strong> tap a fake meow (e.g. <em>Long Low Demand</em>), then tap <em>Hungry</em>. Tap a different fake meow (e.g. <em>High Rising Plea</em>), then tap <em>Let Me Outside</em>. With 2 or more meanings taught, switch to <strong>2. Translate</strong>. <a href="guide.html" class="text-amber-400 underline">Open the how to Meollo guide</a>.
-        </div>
-      </div>
-
-      <!-- PANEL B: PASSIVE TRANSLATOR MODE ("Live Translate") -->
-      <div id="translatePanel" class="order-4 lg:order-none hidden bg-stone-900 border border-emerald-500/30 rounded-3xl p-5 shadow-xl transition-all">
-        <div class="flex items-center justify-between mb-4">
-          <div class="flex items-center gap-2.5">
-            <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center font-bold">🎙️</span>
-            <div>
-              <h2 class="font-display font-bold text-lg text-white">Translation</h2>
-              <p class="text-xs text-stone-400">Says it out loud in the voice you picked</p>
-            </div>
-          </div>
-
-          <!-- Auto-Speak Toggle -->
-          <label class="flex items-center gap-2 cursor-pointer bg-stone-950 px-3 min-h-[44px] rounded-xl border border-stone-800">
-            <input id="autoSpeakCheckbox" type="checkbox" checked class="accent-emerald-500 w-4 h-4 cursor-pointer" />
-            <span class="text-xs font-semibold text-stone-200">Auto-Speak</span>
-          </label>
-        </div>
-
-        <!-- Latest Translation Result Box -->
-        <div id="translationResultCard" class="bg-stone-950 border border-stone-800 rounded-2xl p-4 mb-4">
-          <div id="noTranslationYet" class="py-6 text-center">
-            <p class="text-sm font-medium text-stone-300">Listening for <span class="dynamic-cat-name">RoMeow</span>...</p>
-            <p class="text-xs text-stone-400 mt-1">Tap <strong>Listen</strong> and let your cat talk, or tap a fake meow. The translation shows up here.</p>
-          </div>
-
-          <div id="activeTranslationContent" class="hidden">
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <span id="matchedIntentPill" class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                🍗 Hungry / Feed Me
-              </span>
-              <span id="confidenceText" class="text-xs font-mono font-bold text-amber-400">94% Match</span>
-            </div>
-
-            <!-- Confidence Bar -->
-            <div class="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden mb-3">
-              <div id="confidenceBar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 94%"></div>
-            </div>
-
-            <!-- Spoken Quote -->
-            <blockquote class="relative p-3.5 rounded-xl bg-stone-900/90 border border-stone-800 text-stone-100 italic text-sm leading-relaxed">
-              "<span id="translatedQuoteText">Hey Human, I'm hungry. Feed me.</span>"
-            </blockquote>
-
-            <!-- Top 3 candidate meanings (bird-app style ranked list) -->
-            <div id="suggestionList" class="mt-3 space-y-1.5" aria-label="Top 3 guesses"></div>
-
-            <div class="mt-3 flex items-center justify-between">
-              <span id="acousticMatchNote" class="text-[11px] text-stone-400">Matched closest acoustic cluster</span>
-              <button id="replaySpeechBtn"
-                class="px-3 min-h-[44px] rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-semibold text-amber-400 flex items-center gap-1.5 transition active:scale-95">
-                <span>🔊 Replay Voice</span>
-              </button>
-            </div>
-
-            <!-- Unknown meow: one-tap "teach this as…" -->
-            <div id="unknownTeachRow" class="hidden mt-3">
-              <p class="text-xs text-stone-300 mb-2">Teach this as…</p>
-              <div id="unknownTeachChips" class="flex flex-wrap gap-2"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Context prior (like a bird app's date/place filter): small, and it can be switched off -->
-        <label class="flex items-start gap-2 mb-4 text-xs text-stone-400 cursor-pointer">
-          <input id="timePriorToggle" type="checkbox" checked class="accent-emerald-500 w-4 h-4 mt-0.5 cursor-pointer" />
-          <span><strong class="text-stone-200">Use time of day.</strong> A small nudge toward Hungry around usual mealtimes (about 7:30 and 18:30). It only tips close calls.</span>
-        </label>
-
-        <!-- Recent Translation History Log -->
-        <div>
-          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">Recent Translations</h4>
-          <div id="translationHistoryList" class="space-y-2 max-h-48 overflow-y-auto pr-1">
-            <p class="text-xs text-stone-400 italic">No translations yet. Your first one will appear here.</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Meow history (bird-app style recordings list): collapsed by default to keep phones tidy -->
-      <details id="historySection" class="order-6 lg:order-none bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl">
-        <summary class="cursor-pointer select-none flex items-center justify-between min-h-[44px]">
-          <span class="font-display font-bold text-lg text-white">🗂️ Meow history</span>
-          <span id="historyCount" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-300">0</span>
-        </summary>
-        <p class="text-xs text-stone-400 mt-2 mb-3">The last 50 meows Meollo heard. Tap ▶ to replay, ✓ if the guess was right, or pick the right meaning to fix it. Both teach Meollo.</p>
-        <div id="meowHistoryList" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
-      </details>
-
-    </section>
+      <div class="pill-grid" id="pillGrid" role="group" aria-label="What did the meow mean?"></div>
+      <form class="new-meaning" id="newMeaningForm" hidden>
+        <input id="customIntentInput" type="text" maxlength="32" placeholder="New meaning, e.g. Treats" aria-label="Name of a new meaning" autocomplete="off" enterkeyhint="done" />
+        <button class="btn primary" type="submit">Save</button>
+        <button class="btn" type="button" id="newMeaningCancel" aria-label="Cancel">✕</button>
+      </form>
+    </footer>
   </main>
 
-  <!-- Footer: privacy note + guide link -->
-  <footer class="max-w-6xl mx-auto px-4 pt-8 pb-4 text-center text-xs text-stone-500 leading-relaxed">
-    Everything stays on this device: audio is analyzed live and never uploaded.
-    <a href="guide.html" class="text-amber-400 underline">Open the how to Meollo guide</a>
-    <!-- Phone-sized reset lives here (out of the way of the main controls); two-tap confirm, see armConfirm(). -->
-    <div class="lg:hidden mt-4">
-      <button id="mobileResetBtn" type="button" class="min-h-[44px] text-xs text-stone-400 hover:text-rose-400 px-4 rounded-xl border border-stone-800 hover:border-rose-500/40 transition">Reset data</button>
+  <!-- Bottom drawer: Test (fake meows, demo) · History · Cats (and what each knows) · Settings -->
+  <div class="drawer-backdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true">
+    <div class="drawer-top">
+      <div class="drawer-handle"></div>
+      <div class="drawer-head">
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" id="tabbtn-test" data-tab="test" aria-selected="true" aria-controls="tab-test">Test</button>
+          <button class="tab" role="tab" id="tabbtn-history" data-tab="history" aria-selected="false" aria-controls="tab-history">History <span id="historyCount">0</span></button>
+          <button class="tab" role="tab" id="tabbtn-cats" data-tab="cats" aria-selected="false" aria-controls="tab-cats">Cats</button>
+          <button class="tab" role="tab" id="tabbtn-settings" data-tab="settings" aria-selected="false" aria-controls="tab-settings">Settings</button>
+        </div>
+        <button class="icon-btn" id="closeDrawerBtn" aria-label="Close menu">✕</button>
+      </div>
     </div>
-  </footer>
 
-  <!-- ===== First-run onboarding dialog =====
-       Shown once (remembered in localStorage key "meollo_onboarded_v1") and re-openable from the "How to use" button.
-       Content is rendered by renderOnboarding() from the ONBOARD_STEPS array in the script below. -->
-  <div id="onboardOverlay" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
-    <div class="w-full max-w-md bg-stone-900 border border-stone-700 rounded-3xl p-6 shadow-2xl">
-      <div class="flex items-center justify-between mb-3">
-        <span id="onboardCount" class="text-xs font-bold uppercase tracking-wider text-amber-400">Step 1 of 4</span>
-        <button id="onboardSkip" type="button" class="min-h-[44px] px-3 -mr-3 text-sm text-stone-400 hover:text-stone-200">Skip</button>
-      </div>
-      <!-- Onboarding step icon: brand kitten image for "Meet Meollo", emoji for other steps -->
-      <div id="onboardEmoji" class="text-5xl mb-2" aria-hidden="true"><img src="assets/kitten.jpg" alt="" style="width:88px;height:88px;border-radius:20px;object-fit:cover" /></div>
-      <h2 id="onboardTitle" class="font-display font-bold text-2xl text-white mb-2"></h2>
-      <div id="onboardBody" class="text-sm text-stone-300 leading-relaxed space-y-2 min-h-[110px]"></div>
-      <div class="flex items-center justify-center gap-2 my-4" id="onboardDots" aria-hidden="true"></div>
-      <div class="flex gap-2">
-        <button id="onboardBack" type="button" class="min-h-[52px] px-5 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-100 font-semibold border border-stone-700">Back</button>
-        <button id="onboardNext" type="button" class="flex-1 min-h-[52px] px-5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold">Next</button>
-      </div>
-      <a id="onboardGuide" href="guide.html" class="hidden mt-3 min-h-[44px] items-center justify-center rounded-2xl border border-stone-700 text-amber-300 text-sm font-semibold hover:bg-stone-800">📖 Open the how to Meollo guide</a>
+    <div class="drawer-body">
+      <!-- TEST -->
+      <section id="tab-test" role="tabpanel" aria-labelledby="tabbtn-test">
+        <h3>No cat nearby? Tap a fake meow</h3>
+        <p class="note">Each one plays out loud and goes through the same listening pipeline as the microphone. Tag it with the pills below the card, as if the cat had said it.</p>
+        <div class="sim-grid">
+          <button class="sim-btn" data-sim="demand">😾 Long Low Demand<small>Falling • ~310 Hz • 1.45s</small></button>
+          <button class="sim-btn" data-sim="plea">🥺 High Rising Plea<small>Steep rise • ~740 Hz • 1.05s</small></button>
+          <button class="sim-btn" data-sim="trill">🙀 Urgent Trill<small>Warble • ~510 Hz • 0.85s</small></button>
+          <button class="sim-btn" data-sim="chirp">😺 Short Chirp<small>Rising • ~620 Hz • 0.45s</small></button>
+        </div>
+        <h3>Or load a demo</h3>
+        <p class="note">Teaches the selected cat four meanings from twelve fake meows, so translating works straight away.</p>
+        <button class="btn primary" id="demoAutoSeedBtn" style="width:100%">⚡ Try demo (no cat needed)</button>
+      </section>
+
+      <!-- HISTORY -->
+      <section id="tab-history" role="tabpanel" aria-labelledby="tabbtn-history" hidden>
+        <h3>Meow history · <span class="dynamic-cat-name">Artie</span></h3>
+        <p class="note">The last 50 meows heard for this cat. Tap ▶ to replay, ✓ if the guess was right, or pick the right meaning to fix it. Both teach Meollo.</p>
+        <div class="stack" id="meowHistoryList"></div>
+      </section>
+
+      <!-- CATS + LIBRARY -->
+      <section id="tab-cats" role="tabpanel" aria-labelledby="tabbtn-cats" hidden>
+        <h3>Cats</h3>
+        <p class="note">Each cat has its own taught meows and its own model.</p>
+        <div class="stack" id="catList"></div>
+        <form class="row" id="addCatForm" style="margin-top:10px">
+          <input id="newCatName" type="text" maxlength="24" placeholder="New cat's name" aria-label="New cat's name" autocomplete="off" class="field-input" style="flex:1;min-width:0;min-height:48px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:0 12px;font-size:16px;color:var(--text)" />
+          <button class="btn primary" type="submit">Add cat</button>
+        </form>
+        <h3>What Meollo knows about <span class="dynamic-cat-name">Artie</span></h3>
+        <div class="stack" id="imprintLibraryContainer"></div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="tab-settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
+        <div class="stack">
+          <label class="field">Your name (used in the spoken lines)
+            <input id="ownerNameInput" type="text" value="Human" maxlength="24" placeholder="Human" autocomplete="off" />
+          </label>
+          <button class="btn" id="testVoiceBtn">🔊 Hear the selected voice</button>
+          <label class="switch"><input id="autoSpeakCheckbox" type="checkbox" checked /><span>Speak translations automatically<small>Off means the card still shows them; tap Speak to hear one.</small></span></label>
+          <label class="switch"><input id="timePriorToggle" type="checkbox" checked /><span>Use time of day<small>A small nudge toward Hungry around usual mealtimes (about 7:30 and 18:30). It only tips close calls.</small></span></label>
+          <label class="field">Mic sensitivity <span id="thresholdVal" style="color:var(--accent);font-variant-numeric:tabular-nums">+0 dB</span>
+            <input id="thresholdSlider" type="range" min="0.02" max="0.35" step="0.01" value="0.08" aria-describedby="sensNote" />
+          </label>
+          <p class="note" id="sensNote">Move right if background noise sets it off, left if it misses meows.</p>
+          <button class="btn" id="howToBtn">❓ Quick tour</button>
+          <a class="link-btn" id="guideLink" href="guide.html">Open the how to Meollo guide</a>
+          <p class="note">Everything stays on this device: audio is analyzed live and never uploaded.</p>
+          <button class="btn danger" id="resetBtn">Reset data</button>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <div id="toastContainer" aria-live="polite"></div>
+
+  <!-- Friendly microphone-problem sheet (filled in by showMicHelp()) -->
+  <div class="overlay" id="micHelp" role="alertdialog" aria-labelledby="micHelpTitle">
+    <div class="sheet">
+      <h2 id="micHelpTitle"></h2>
+      <div id="micHelpBody"></div>
+      <button class="btn primary" id="micHelpClose" style="width:100%;margin-top:8px">Got it. I'll use the fake meows for now</button>
     </div>
   </div>
 
-  <!-- Listening engine: Meyda (pinned) for MFCC & spectral features, then Meollo's own engine. -->
+  <!-- ===== First-run onboarding dialog =====
+       Shown once (remembered in localStorage key "meollo_onboarded_v1") and re-openable from Settings → Quick tour.
+       Content is rendered by renderOnboarding() from ONBOARD_STEPS in js/meollo-app.js. -->
+  <div class="overlay" id="onboardOverlay" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+    <div class="sheet">
+      <div class="row between" style="margin-bottom:8px">
+        <span class="count" id="onboardCount">Step 1 of 4</span>
+        <button class="btn" id="onboardSkip" style="min-height:44px;border:0;background:none;color:var(--muted)">Skip</button>
+      </div>
+      <div class="onboard-img" id="onboardEmoji" aria-hidden="true"></div>
+      <h2 id="onboardTitle"></h2>
+      <div id="onboardBody" style="min-height:100px"></div>
+      <div class="onboard-dots" id="onboardDots" aria-hidden="true"></div>
+      <div class="sheet-actions">
+        <button class="btn" id="onboardBack">Back</button>
+        <button class="btn primary" id="onboardNext">Next</button>
+      </div>
+      <a class="link-btn" id="onboardGuide" href="guide.html" style="margin-top:10px" hidden>📖 Open the how to Meollo guide</a>
+    </div>
+  </div>
+
+  <!-- Listening engine: Meyda (pinned) for MFCC & spectral features, then Meollo's own scripts. -->
   <script src="https://cdn.jsdelivr.net/npm/meyda@5.6.3/dist/web/meyda.min.js"></script>
   <script src="js/meollo-engine.js"></script>
-  <script>
-    /**
-     * ============================================================================
-     * MEOLLO — UNIVERSAL CAT TRANSLATOR
-     * Architecture (sections are numbered in the comments below):
-     * 1. Voice personas & phrase templates
-     * 2-3. Application state & persistence (localStorage settings)
-     * 3b. Sample store in IndexedDB, with migration of older localStorage samples
-     * 4. Web Speech API voices: 4 character personas
-     * 5. Listening engine: band-pass, AudioWorklet capture, endpoint detector, features,
-     *    live mel spectrogram (the maths lives in js/meollo-engine.js)
-     * 6. Synthetic feline meow generator (4 test meows, run through the real pipeline)
-     * 7. Classification & matching: cosine kNN, legacy blend, Unknown rejection
-     * 7b. Recording history (last 50 meows, confirm / correct)
-     * 8. Training & library management (teaching, custom meanings, demo)
-     * 9-10. Mode switching, event listeners, UX helpers and the Quick tour
-     * ============================================================================
-     */
-
-    // --- 1. VOICE PERSONAS & PHRASE TEMPLATES ---
-    const PERSONAS = {
-      narrator: {
-        name: "The Distinguished Narrator",
-        pitch: 0.65,
-        rate: 0.85,
-        voiceHints: ["Daniel", "Arthur", "Google UK English Male", "Microsoft George", "Alex", "Fred", "Male"],
-        preview: (cat, owner) => `In the quiet kitchen of ${owner}, ${cat} contemplates the tragic emptiness of his food bowl.`
-      },
-      butler: {
-        name: "Grumpy Victorian Butler",
-        pitch: 0.90,
-        rate: 0.95,
-        voiceHints: ["Google UK English Male", "Daniel", "Arthur", "Oliver", "UK English", "British"],
-        preview: (cat, owner) => `Begging your pardon, Master ${owner}, but ${cat} insists his accommodations are dreadfully subpar.`
-      },
-      shakespeare: {
-        name: "Dramatic Shakespearean Actor",
-        pitch: 1.15,
-        rate: 1.05,
-        voiceHints: ["Google UK English Male", "Daniel", "Victoria", "Kate", "English"],
-        preview: (cat, owner) => `O cruel fate! Hark, ${owner}! Thy noble beast ${cat} doth cry unto the heavens!`
-      },
-      teenager: {
-        name: "Sassy Teenager",
-        pitch: 1.35,
-        rate: 1.15,
-        voiceHints: ["Samantha", "Google US English", "Zira", "Jenny", "Female", "Victoria"],
-        preview: (cat, owner) => `Ugh, ${owner}, literally stop ignoring me right now. Like, hello? I'm talking to you.`
-      }
-    };
-
-    const INTENT_METADATA = {
-      hungry: { label: "Hungry / Feed Me", emoji: "🍗" },
-      outside: { label: "Let Me Outside", emoji: "🚪" },
-      litter: { label: "Clean Litter Box", emoji: "🧹" },
-      attention: { label: "Play / Attention", emoji: "🧶" }
-    };
-
-    const PHRASE_TEMPLATES = {
-      hungry: {
-        narrator: [
-          "Hey {owner}, I'm hungry. Feed me.",
-          "{owner}, the bottom of my bowl is visible. This is an unforgivable tragedy.",
-          "Another hour passes, and still {owner} has failed to provide the salmon."
-        ],
-        butler: [
-          "Master {owner}, luncheon is severely overdue. Shall I summon the chef, or will you handle the kibble?",
-          "I hate to be a bother, {owner}, but my dish appears to be scandalously empty.",
-          "Ahem. Dinner service was scheduled three minutes ago, {owner}."
-        ],
-        shakespeare: [
-          "O {owner}! My stomach wails a tragic sonnet of starvation! Bring forth the feast!",
-          "To starve, or to be fed by {owner}—that is the question!",
-          "Hark! The bowl is bare, and my nine lives fade away without treats!"
-        ],
-        teenager: [
-          "Bro, {owner}, I'm literally starving. Put food in the bowl, it's not that hard.",
-          "OMG {owner}, I haven't eaten in like twenty minutes. Are you trying to ruin my life?",
-          "Hello? {owner}? Food. Now. Please and thank you."
-        ]
-      },
-      outside: {
-        narrator: [
-          "Hey {owner}, let me outside. The squirrels are plotting again.",
-          "{owner} holds the power to open the portal to the backyard, yet hesitates.",
-          "Open the door, {owner}. Adventure calls my name."
-        ],
-        butler: [
-          "If you would be so kind, {owner}, I require immediate access to the estate grounds.",
-          "Master {owner}, the patio door remains stubbornly closed. Rectify this at once.",
-          "I wish to inspect the perimeter, {owner}. Kindly operate the doorknob."
-        ],
-        shakespeare: [
-          "Unbar the gates, good {owner}! Let me roam the wild meadows beyond this glass!",
-          "What light through yonder sliding door breaks? Open it, {owner}, so I may immediately walk back in!",
-          "Free me from this carpeted prison, {owner}!"
-        ],
-        teenager: [
-          "{owner}, open the door! I need fresh air, I'm totally suffocating in here.",
-          "Like, why is this door even closed, {owner}? Let me out!",
-          "Come on {owner}, open up. Actually wait—okay yeah, open it."
-        ]
-      },
-      litter: {
-        narrator: [
-          "Hey {owner}, clean my litter box! Don't be lazy!",
-          "A refined creature cannot be expected to use such facilities, {owner}.",
-          "{owner}, sanitation duties await your immediate attention."
-        ],
-        butler: [
-          "Master {owner}, the powder room is in a most dreadful state. Kindly attend to it.",
-          "I must insist you scoop the box immediately, {owner}. Standards must be maintained.",
-          "Ahem, {owner}. Housekeeping is urgently required in the facilities."
-        ],
-        shakespeare: [
-          "Something is rotten in the state of my litter box, {owner}! Cleanse it forthwith!",
-          "Away, foul odors! {owner}, wield thy scoop and restore honor to my corner!",
-          "O wretched box! I refuse to step foot within until {owner} makes it pristine!"
-        ],
-        teenager: [
-          "Ew, {owner}, gross! Go clean my litter box right now, I'm not even kidding.",
-          "Seriously {owner}? That box is tragic. Do your job.",
-          "Uh, {owner}, major red flag—my litter box needs scooping ASAP."
-        ]
-      },
-      attention: {
-        narrator: [
-          "Hey {owner}, drop what you're doing and admire me.",
-          "The human stares at a glowing rectangle while {cat} demands chin scratches.",
-          "{owner}, it is time for vigorous laser-pointer cardio."
-        ],
-        butler: [
-          "Master {owner}, I have penciled you in for fifteen minutes of mandatory head scratches.",
-          "You appear terribly distracted, {owner}. Allow me to sit directly on your keyboard.",
-          "Entertainment is requested in the parlor, {owner}."
-        ],
-        shakespeare: [
-          "Bestow upon me thy gentle pets, sweet {owner}, lest I perish of boredom!",
-          "Look upon me, {owner}! Am I not the most majestic creature in all the realm?",
-          "Cast aside thy work, {owner}, and dangle the sacred feather!"
-        ],
-        teenager: [
-          "Pay attention to me, {owner}! Why are you ignoring me? Pet me right now!",
-          "Bored! So bored! {owner}, entertain me immediately.",
-          "Excuse me {owner}, I'm literally right here being adorable."
-        ]
-      },
-      default: {
-        narrator: [
-          "Hey {owner}, I am making a very specific request regarding: {intent}.",
-          "{owner}, surely you understand that {cat} requires {intent} immediately."
-        ],
-        butler: [
-          "Master {owner}, I am formally requesting {intent} at your earliest convenience."
-        ],
-        shakespeare: [
-          "Hear my plea, O {owner}! My heart desires {intent}!"
-        ],
-        teenager: [
-          "Ugh, {owner}, I obviously want {intent}. Duh!"
-        ]
-      }
-    };
-
-    // --- 2. APPLICATION STATE ---
-    const STORAGE_KEY = "meollo_profile_v1";
-
-    let appState = {
-      catName: "RoMeow",
-      ownerName: "Human",
-      persona: "narrator",
-      mode: "train", // 'train' | 'translate'
-      samples: [],   // Array of { id, intentKey, intentLabel, emoji, features: { pitch, slope, duration, centroid, roughness }, timestamp }
-      customIntents: {} // key -> { label, emoji }
-    };
-
-    let lastCapturedFeatures = null;
-    let lastSpokenPhrase = "";
-    let availableVoices = [];
-
-    // Audio Engine Variables
-    let audioCtx = null;
-    let analyser = null;
-    let micStream = null;
-    let isMicActive = false;
-    let animFrameId = null;
-
-    // --- 3. INITIALIZATION & PERSISTENCE ---
-    /** Loads settings (and, without IndexedDB, samples) from localStorage. */
-    function loadState() {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          appState = { ...appState, ...parsed };
-        }
-      } catch (err) {
-        console.warn("Could not load saved Meollo profile:", err);
-      }
-      syncUIFromState();
-    }
-
-    /** Saves appState to localStorage; samples go there only if IndexedDB is unavailable. */
-    function saveState() {
-      try {
-        // Once IndexedDB holds the samples, localStorage keeps settings only.
-        const toSave = storageReady ? { ...appState, samples: [] } : appState;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-      } catch (err) {
-        console.warn("Could not save Meollo profile:", err);
-      }
-      updateSampleBadgesAndLibrary();
-    }
-
-    /** Copies appState into the form fields, library, mode and coach bar. */
-    function syncUIFromState() {
-      document.getElementById("catNameInput").value = appState.catName;
-      document.getElementById("ownerNameInput").value = appState.ownerName;
-      document.getElementById("personaSelect").value = appState.persona;
-      updateDynamicNames();
-      renderCustomIntentChips();
-      updateSampleBadgesAndLibrary();
-      setMode(appState.mode);
-      updateCoach();
-    }
-
-    /** Writes the cat's name into every element marked .dynamic-cat-name. */
-    function updateDynamicNames() {
-      const cat = appState.catName.trim() || "RoMeow";
-      document.querySelectorAll(".dynamic-cat-name").forEach(el => {
-        el.textContent = cat;
-      });
-    }
-
-    // Toast notification helper (never uses alert())
-    function showToast(message, type = "info") {
-      const container = document.getElementById("toastContainer");
-      const toast = document.createElement("div");
-      const colors = {
-        info: "bg-stone-900 border-stone-700 text-stone-100",
-        success: "bg-emerald-950/95 border-emerald-500/50 text-emerald-200",
-        warning: "bg-amber-950/95 border-amber-500/50 text-amber-200",
-        error: "bg-rose-950/95 border-rose-500/50 text-rose-200"
-      };
-      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
-      toast.innerHTML = `<span>${message}</span>`;
-      container.appendChild(toast);
-
-      requestAnimationFrame(() => {
-        toast.classList.remove("translate-y-2", "opacity-0");
-      });
-
-      setTimeout(() => {
-        toast.classList.add("opacity-0", "translate-y-2");
-        setTimeout(() => toast.remove(), 300);
-      }, 3400);
-    }
-
-    // --- 3b. SAMPLE STORE (IndexedDB) & MIGRATION ---
-    // Labeled meows live in IndexedDB ("meollo" database, "samples" store) with their intent,
-    // timestamp, featureVersion, embedding, the 5 legacy numbers, and the short 16 kHz WAV clip.
-    // Keeping the raw clip means a future feature version can recompute embeddings.
-    // localStorage keeps only settings once IndexedDB works. If IndexedDB is unavailable
-    // (some private modes), everything falls back to localStorage exactly as before.
-    //
-    // Migration (no data loss): samples found in localStorage from older versions are
-    //   1. copied verbatim into localStorage key "meollo_samples_backup_v1" (never auto-deleted),
-    //   2. written to IndexedDB marked featureVersion 1 (the "legacy" vector space),
-    //   3. kept and matched with the original 5-number maths alongside new samples.
-    const LEGACY_BACKUP_KEY = "meollo_samples_backup_v1";
-    let storageReady = false;
-    const Store = {
-      db: null,
-      open() {
-        return new Promise((resolve) => {
-          if (!window.indexedDB) return resolve(false);
-          let req;
-          try { req = indexedDB.open("meollo", 1); } catch (e) { return resolve(false); }
-          req.onupgradeneeded = () => {
-            const db = req.result;
-            if (!db.objectStoreNames.contains("samples")) db.createObjectStore("samples", { keyPath: "id" });
-            if (!db.objectStoreNames.contains("history")) db.createObjectStore("history", { keyPath: "id" });
-          };
-          req.onsuccess = () => { this.db = req.result; resolve(true); };
-          req.onerror = () => resolve(false);
-          req.onblocked = () => resolve(false);
-        });
-      },
-      _tx(store, mode, fn) {
-        return new Promise((resolve, reject) => {
-          const t = this.db.transaction(store, mode);
-          const r = fn(t.objectStore(store));
-          t.oncomplete = () => resolve(r ? r.result : undefined);
-          t.onerror = () => reject(t.error);
-          t.onabort = () => reject(t.error);
-        });
-      },
-      put(store, obj) { return this._tx(store, "readwrite", os => os.put(obj)); },
-      del(store, id) { return this._tx(store, "readwrite", os => os.delete(id)); },
-      clear(store) { return this._tx(store, "readwrite", os => os.clear()); },
-      all(store) { return this._tx(store, "readonly", os => os.getAll()); },
-      get(store, id) { return this._tx(store, "readonly", os => os.get(id)); }
-    };
-
-    /** Returns a stored row without its audio clip, so clips stay in IndexedDB and not in memory lists. */
-    function stripClip(row) {
-      const { clip, ...meta } = row;
-      return meta;
-    }
-
-    /** Saves one sample (+ optional 16 kHz clip as a WAV Blob) to IndexedDB. */
-    async function persistSample(sample, clip) {
-      if (!storageReady) return;
-      const wav = clip ? ENGINE.encodeWav16(clip, ENGINE.SR) : null;
-      try {
-        await Store.put("samples", { ...sample, clip: wav ? new Blob([wav], { type: "audio/wav" }) : null });
-      } catch (err) {
-        // Some older Safari builds cannot store Blobs; an ArrayBuffer always works.
-        try { await Store.put("samples", { ...sample, clip: wav }); }
-        catch (err2) { console.warn("Could not store sample in IndexedDB:", err2); }
-      }
-    }
-
-    /** Removes one taught meow from IndexedDB (no-op if IndexedDB is unavailable). */
-    async function deleteStoredSample(id) {
-      if (!storageReady) return;
-      try { await Store.del("samples", id); } catch (err) { console.warn("Could not delete stored sample:", err); }
-    }
-
-    /** Opens IndexedDB, migrates any localStorage samples into it, then loads everything. */
-    async function initStorage() {
-      if (!(await Store.open())) return; // stay on localStorage
-      try {
-        const lsSamples = Array.isArray(appState.samples) ? appState.samples.slice() : [];
-        if (lsSamples.length && !localStorage.getItem(LEGACY_BACKUP_KEY)) {
-          localStorage.setItem(LEGACY_BACKUP_KEY, JSON.stringify(lsSamples));
-        }
-        const existing = await Store.all("samples");
-        const have = new Set(existing.map(r => r.id));
-        for (const s of lsSamples) {
-          if (have.has(s.id)) continue;
-          await Store.put("samples", { ...s, featureVersion: s.featureVersion || 1 });
-        }
-        const rows = await Store.all("samples");
-        appState.samples = rows.map(stripClip).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-        appState.storageMigrated = true;
-        storageReady = true;
-        saveState(); // from now on localStorage holds settings only
-      } catch (err) {
-        storageReady = false;
-        console.warn("IndexedDB unavailable, keeping samples in localStorage:", err);
-      }
-    }
-
-    // --- 4. WEB SPEECH SYNTHESIS (TTS) ---
-    /** Loads the browser's speech voices (they can arrive asynchronously). */
-    function initVoices() {
-      if (!("speechSynthesis" in window)) return;
-      const load = () => {
-        availableVoices = window.speechSynthesis.getVoices();
-      };
-      load();
-      window.speechSynthesis.onvoiceschanged = load;
-    }
-
-    /** Chooses an English voice matching the persona's name hints, with sensible fallbacks. */
-    function pickBestVoiceForPersona(personaKey) {
-      if (!availableVoices.length) {
-        availableVoices = window.speechSynthesis.getVoices();
-      }
-      const persona = PERSONAS[personaKey] || PERSONAS.narrator;
-      for (const hint of persona.voiceHints) {
-        const match = availableVoices.find(v =>
-          v.name.toLowerCase().includes(hint.toLowerCase()) && v.lang.startsWith("en")
-        );
-        if (match) return match;
-      }
-      return availableVoices.find(v => v.lang.startsWith("en")) || availableVoices[0] || null;
-    }
-
-    /** Speaks text with the selected persona's voice, pitch and rate, and remembers it for Replay. */
-    function speakPhrase(text) {
-      if (!("speechSynthesis" in window)) {
-        showToast("Speech synthesis not supported in this browser.", "warning");
-        return;
-      }
-      window.speechSynthesis.cancel();
-      const persona = PERSONAS[appState.persona] || PERSONAS.narrator;
-      const utterance = new SpeechSynthesisUtterance(text);
-      const selectedVoice = pickBestVoiceForPersona(appState.persona);
-      if (selectedVoice) utterance.voice = selectedVoice;
-      utterance.pitch = persona.pitch;
-      utterance.rate = persona.rate;
-      utterance.volume = 1.0;
-      lastSpokenPhrase = text;
-      window.speechSynthesis.speak(utterance);
-    }
-
-    /** Picks a random phrase for the meaning and persona, filling in the cat and owner names. */
-    function generatePhraseForIntent(intentKey, intentLabel) {
-      const cat = appState.catName.trim() || "RoMeow";
-      const owner = appState.ownerName.trim() || "Human";
-      const personaKey = appState.persona || "narrator";
-
-      const intentGroup = PHRASE_TEMPLATES[intentKey] || PHRASE_TEMPLATES.default;
-      const templates = intentGroup[personaKey] || intentGroup.narrator || PHRASE_TEMPLATES.default.narrator;
-      const raw = templates[Math.floor(Math.random() * templates.length)];
-
-      return raw
-        .replace(/\{owner\}/g, owner)
-        .replace(/\{cat\}/g, cat)
-        .replace(/\{intent\}/g, intentLabel.toLowerCase());
-    }
-
-    // --- 5. LISTENING ENGINE: AUDIO GRAPH, ENDPOINT DETECTOR & FEATURE PIPELINE ---
-    // The heavy lifting lives in js/meollo-engine.js (window.MeolloEngine) so it can be
-    // unit-tested in node. This section only wires the browser audio graph to it:
-    //
-    //   mic ─▶ highpass 150 Hz ─▶ lowpass 4 kHz ─┬─▶ AnalyserNode (drawing only)
-    //                                            └─▶ capture node (AudioWorklet from a Blob URL,
-    //                                                 or ScriptProcessor on older browsers)
-    //   capture chunks ─▶ StreamResampler (device rate ─▶ 16 kHz) ─▶ EndpointDetector
-    //   each detected meow ─▶ extractEventFeatures (Meyda MFCC + deltas, centroid, RMS,
-    //                         flatness, pitch contour) ─▶ matching (section 7)
-    //
-    // Fake meows are synthesized twice with identical random variation: once audibly on the
-    // live context, and once in an OfflineAudioContext through the same band-pass filters.
-    // The offline copy goes through a fresh EndpointDetector and the exact same feature
-    // pipeline, so the demo tests the real engine rather than canned numbers.
-    const ENGINE = window.MeolloEngine;
-    const REJECT_SIM = 0.4;        // cosine similarity below which a meow is "Unknown"
-    // Older 5-number samples were measured by the previous analyser, so the new pipeline's
-    // numbers drift a little from them. Two thresholds therefore:
-    const LEGACY_ONLY_REJECT = 0.15; // only old samples taught: reject just clearly foreign sounds
-    const LEGACY_OVERRIDE = 0.5;     // new space says "Unknown": old samples may overrule only if close
-    let bandIn = null, bandOut = null;          // highpass / lowpass pair in front of detection
-    let micSource = null, captureNode = null, captureSink = null;
-    let resampler = null, detector = null;
-    let detectorOffsetDb = 0;      // set by the sensitivity slider (dB above the noise floor)
-    let selfOutputUntil = 0;       // performance.now() until which our own speaker may leak into the mic
-    let capturing = false;         // true while a meow is in progress (drives the badge and colors)
-    let lastEvent = null;          // the last analysed meow: { id, embedding, legacy, clip, melFrames, time, source }
-    let lastTrigger = null;        // { intentKey, time } of the last meaning spoken aloud (repeat suppression)
-    let speechUnlocked = false;
-    let workletModuleLoaded = false;
-
-    /** Short unique id for samples and history entries (time + random suffix). */
-    function newId() {
-      return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    }
-
-    /**
-     * Creates / resumes the AudioContext. MUST be called synchronously inside a tap handler:
-     * iOS Safari only lets audio (and speech) start from inside a user gesture.
-     */
-    function ensureAudioContext() {
-      if (!audioCtx) {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioContextClass();
-        // iOS unlock: play one silent sample inside the gesture.
-        try {
-          const b = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
-          const s = audioCtx.createBufferSource();
-          s.buffer = b; s.connect(audioCtx.destination); s.start(0);
-        } catch (e) { /* harmless */ }
-      }
-      if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
-      if (!analyser) {
-        // Band-pass in front of detection: cat fundamentals and their first formants live
-        // between ~150 Hz and 4 kHz; this removes HVAC rumble, handling noise and hiss.
-        bandIn = audioCtx.createBiquadFilter();
-        bandIn.type = "highpass"; bandIn.frequency.value = 150; bandIn.Q.value = 0.707;
-        bandOut = audioCtx.createBiquadFilter();
-        bandOut.type = "lowpass"; bandOut.frequency.value = 4000; bandOut.Q.value = 0.707;
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 2048;
-        analyser.smoothingTimeConstant = 0.6;
-        bandIn.connect(bandOut);
-        bandOut.connect(analyser);
-      }
-      unlockSpeech();
-      if (!animFrameId) startVisualizerLoop();
-    }
-
-    /** iOS: the first speechSynthesis.speak() must happen in a gesture; later async ones then work. */
-    function unlockSpeech() {
-      if (speechUnlocked || !("speechSynthesis" in window)) return;
-      try {
-        const u = new SpeechSynthesisUtterance(" ");
-        u.volume = 0;
-        window.speechSynthesis.speak(u);
-        speechUnlocked = true;
-      } catch (e) { /* speech not available; translations still show on screen */ }
-    }
-
-    // AudioWorklet processor source, loaded from a Blob URL so the app stays a single static page.
-    // It batches the render quantum (128 samples) into 2048-sample chunks to keep messages cheap.
-    const WORKLET_SRC = [
-      "class MeolloCapture extends AudioWorkletProcessor {",
-      "  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }",
-      "  process(inputs) {",
-      "    const ch = inputs[0] && inputs[0][0];",
-      "    if (ch) for (let i = 0; i < ch.length; i++) {",
-      "      this.buf[this.n++] = ch[i];",
-      "      if (this.n === 2048) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }",
-      "    }",
-      "    return true;",
-      "  }",
-      "}",
-      "registerProcessor('meollo-capture', MeolloCapture);"
-    ].join("\n");
-
-    /** Creates the AudioWorklet capture node, or a ScriptProcessor fallback on older browsers. */
-    async function createCaptureNode() {
-      if (audioCtx.audioWorklet && window.AudioWorkletNode) {
-        try {
-          if (!workletModuleLoaded) {
-            const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: "application/javascript" }));
-            await audioCtx.audioWorklet.addModule(url);
-            URL.revokeObjectURL(url);
-            workletModuleLoaded = true;
-          }
-          const node = new AudioWorkletNode(audioCtx, "meollo-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-          node.port.onmessage = (e) => onCaptureChunk(e.data);
-          return node;
-        } catch (err) {
-          console.warn("AudioWorklet unavailable, falling back to ScriptProcessor:", err);
-        }
-      }
-      // Fallback for older Safari: deprecated but still widely supported.
-      const sp = audioCtx.createScriptProcessor(2048, 1, 1);
-      sp.onaudioprocess = (e) => onCaptureChunk(e.inputBuffer.getChannelData(0));
-      return sp;
-    }
-
-    /** Every capture chunk: resample to 16 kHz and feed the endpoint detector. */
-    function onCaptureChunk(chunk) {
-      if (!detector || !resampler) return;
-      // Ignore our own speaker output (fake meows, spoken translations) so Meollo
-      // doesn't translate itself. The detector freezes its floor while suppressed.
-      detector.suppressed = performance.now() < selfOutputUntil ||
-        !!(window.speechSynthesis && window.speechSynthesis.speaking);
-      detector.push(resampler.process(chunk));
-    }
-
-    /** Shows or hides the "capturing" badge while a meow is in progress. */
-    function setCapturing(on) {
-      capturing = on;
-      document.getElementById("capturingBadge").classList.toggle("hidden", !on);
-      if (on) document.getElementById("canvasOverlay").classList.add("hidden");
-    }
-
-    /** Builds the live EndpointDetector with the current slider offset. */
-    function makeDetector(onEvent) {
-      return new ENGINE.EndpointDetector({
-        offsetDb: detectorOffsetDb,
-        onEvent,
-        onState: (s) => setCapturing(s === "onset")
-      });
-    }
-
-    /** Starts or stops listening: asks for the mic, wires the graph, and starts the detector. */
-    async function toggleMicrophone() {
-      if (isMicActive) {
-        stopMicrophone();
-        return;
-      }
-      try {
-        ensureAudioContext(); // synchronous, inside the tap (iOS)
-        if (!ENGINE || !window.Meyda) throw new Error("The listening engine did not load. Check the connection and reload.");
-        micStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,   // keeps the spoken translation out of the mic
-            noiseSuppression: false,  // speech-tuned suppression tends to eat meows
-            autoGainControl: false    // a steady gain keeps the noise floor meaningful
-          }
-        });
-        if (audioCtx.state !== "running") await audioCtx.resume().catch(() => {});
-        micSource = audioCtx.createMediaStreamSource(micStream);
-        micSource.connect(bandIn);
-        captureNode = await createCaptureNode();
-        captureSink = audioCtx.createGain();
-        captureSink.gain.value = 0; // capture node must reach the destination to be pulled, silently
-        bandOut.connect(captureNode);
-        captureNode.connect(captureSink);
-        captureSink.connect(audioCtx.destination);
-        resampler = new ENGINE.StreamResampler(audioCtx.sampleRate, ENGINE.SR);
-        detector = makeDetector((ev) => processEvent(ev, "mic"));
-        isMicActive = true;
-
-        document.getElementById("micBtnLabel").textContent = "Stop listening";
-        document.getElementById("micToggleBtn").classList.add("ring-4", "ring-amber-500/40");
-        hideMicHelp();
-        updateCoach();
-        document.getElementById("statusDot").className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse";
-        document.getElementById("statusText").textContent = "Listening… waiting for a meow";
-        document.getElementById("canvasOverlay").classList.add("hidden");
-        showToast("Microphone on. Meollo is listening for meows.", "success");
-      } catch (err) {
-        console.warn("Mic access error:", err);
-        stopMicrophone();
-        showMicHelp(err); // friendly, specific explanation instead of a generic toast
-      }
-    }
-
-    /** Stops the mic tracks and disconnects the capture path. */
-    function stopMicrophone() {
-      try { if (micSource) micSource.disconnect(); } catch (e) {}
-      try { if (bandOut && captureNode) bandOut.disconnect(captureNode); } catch (e) {}
-      try { if (captureNode) captureNode.disconnect(); } catch (e) {}
-      if (captureNode && captureNode.port) captureNode.port.onmessage = null;
-      if (micStream) {
-        micStream.getTracks().forEach(t => t.stop());
-        micStream = null;
-      }
-      micSource = null; captureNode = null; captureSink = null; detector = null; resampler = null;
-      isMicActive = false;
-      setCapturing(false);
-      document.getElementById("micBtnLabel").textContent = "Listen to my cat";
-      document.getElementById("micToggleBtn").classList.remove("ring-4", "ring-amber-500/40");
-      document.getElementById("statusDot").className = "w-2.5 h-2.5 rounded-full bg-stone-600";
-      document.getElementById("statusText").textContent = "Not listening — tap the big button below";
-      updateCoach();
-    }
-
-    /**
-     * Live scrolling mel spectrogram (bird-identification-app style), ≈30 fps.
-     * Reads the band-passed signal from the AnalyserNode, maps FFT bins to 64 mel rows
-     * between 150 Hz and 4.5 kHz, scrolls left by 2 px per frame, and shades the columns
-     * while a meow is being captured. Stops completely while the page is hidden.
-     */
-    const SPEC_ROWS = 64, SPEC_FMIN = 150, SPEC_FMAX = 4500, SPEC_COL = 2;
-    // 256-step color ramp: near-black → violet → amber → white.
-    const SPEC_LUT = (() => {
-      const stops = [[12, 10, 9], [76, 29, 149], [217, 119, 6], [253, 230, 138], [255, 255, 255]];
-      const lut = [];
-      for (let i = 0; i < 256; i++) {
-        const t = i / 255 * (stops.length - 1), k = Math.min(stops.length - 2, Math.floor(t)), f = t - k;
-        const c = stops[k].map((v, j) => Math.round(v + (stops[k + 1][j] - v) * f));
-        lut.push("rgb(" + c.join(",") + ")");
-      }
-      return lut;
-    })();
-    let specRows = null; // [loBin, hiBin] per mel row
-
-    function startVisualizerLoop() {
-      const canvas = document.getElementById("audioCanvas");
-      const ctx = canvas.getContext("2d");
-      if (!specRows) {
-        const nb = analyser.frequencyBinCount, nyq = audioCtx.sampleRate / 2;
-        const hz2mel = f => 2595 * Math.log10(1 + f / 700), mel2hz = m => 700 * (Math.pow(10, m / 2595) - 1);
-        const m0 = hz2mel(SPEC_FMIN), m1 = hz2mel(SPEC_FMAX);
-        specRows = [];
-        for (let r = 0; r < SPEC_ROWS; r++) {
-          const lo = Math.floor(mel2hz(m0 + (m1 - m0) * r / SPEC_ROWS) / nyq * nb);
-          const hi = Math.max(lo + 1, Math.ceil(mel2hz(m0 + (m1 - m0) * (r + 1) / SPEC_ROWS) / nyq * nb));
-          specRows.push([lo, Math.min(nb, hi)]);
-        }
-      }
-      const spec = new Float32Array(analyser.frequencyBinCount);
-      let lastDraw = 0;
-
-      function resizeCanvas() {
-        const rect = canvas.parentElement.getBoundingClientRect();
-        const w = Math.round(rect.width), h = Math.round(rect.height);
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w; canvas.height = h;
-          ctx.fillStyle = SPEC_LUT[0]; ctx.fillRect(0, 0, w, h);
-        }
-      }
-
-      function render(ts) {
-        if (document.hidden) { animFrameId = null; return; } // restarted by the visibilitychange handler
-        animFrameId = requestAnimationFrame(render);
-        if (ts - lastDraw < 33) return;
-        lastDraw = ts;
-        resizeCanvas();
-        const w = canvas.width, h = canvas.height;
-        if (w < SPEC_COL * 2 || h < 2) return;
-        ctx.drawImage(canvas, SPEC_COL, 0, w - SPEC_COL, h, 0, 0, w - SPEC_COL, h); // scroll left
-        analyser.getFloatFrequencyData(spec);
-        const x = w - SPEC_COL, rowH = h / SPEC_ROWS;
-        for (let r = 0; r < SPEC_ROWS; r++) {
-          const [lo, hi] = specRows[r];
-          let s = 0;
-          for (let b = lo; b < hi; b++) s += isFinite(spec[b]) ? spec[b] : -140;
-          const db = s / (hi - lo);
-          const v = Math.max(0, Math.min(255, Math.round((db + 105) / 75 * 255))); // -105..-30 dBFS
-          ctx.fillStyle = SPEC_LUT[v];
-          ctx.fillRect(x, h - (r + 1) * rowH, SPEC_COL, rowH + 1);
-        }
-        if (capturing) {
-          // Shade the detected meow segment, plus a solid marker along the top edge.
-          ctx.fillStyle = "rgba(245, 158, 11, 0.22)";
-          ctx.fillRect(x, 0, SPEC_COL, h);
-          ctx.fillStyle = "#f59e0b";
-          ctx.fillRect(x, 0, SPEC_COL, 3);
-        }
-      }
-      window.addEventListener("resize", resizeCanvas);
-      resizeCanvas();
-      animFrameId = requestAnimationFrame(render);
-    }
-
-    /** Small spectrogram thumbnail (PNG data URL) from a meow's 26-band mel frames. */
-    function melThumb(melFrames) {
-      const W = 96, H = 36;
-      const c = document.createElement("canvas");
-      c.width = W; c.height = H;
-      const g = c.getContext("2d");
-      g.fillStyle = SPEC_LUT[0]; g.fillRect(0, 0, W, H);
-      if (!melFrames || !melFrames.length) return c.toDataURL("image/png");
-      let lo = Infinity, hi = -Infinity;
-      melFrames.forEach(f => f.forEach(v => { if (v < lo) lo = v; if (v > hi) hi = v; }));
-      const span = (hi - lo) || 1, bands = melFrames[0].length, cw = W / melFrames.length, rh = H / bands;
-      melFrames.forEach((f, i) => f.forEach((v, b) => {
-        g.fillStyle = SPEC_LUT[Math.round(Math.pow((v - lo) / span, 1.3) * 255)];
-        g.fillRect(i * cw, H - (b + 1) * rh, cw + 0.5, rh + 0.5);
-      }));
-      return c.toDataURL("image/png");
-    }
-
-    /**
-     * One detected meow (16 kHz samples incl. ~200 ms pre-roll) → features → UI/matching.
-     * @param {object} ev EndpointDetector event
-     * @param {"mic"|"fake"} source
-     */
-    function processEvent(ev, source) {
-      let f;
-      try {
-        f = ENGINE.extractEventFeatures(ev.samples, ev, window.Meyda);
-      } catch (err) {
-        console.warn("Feature extraction failed:", err);
-        return;
-      }
-      lastEvent = {
-        id: newId(), embedding: Array.from(f.embedding), legacy: f.legacy, clip: ev.samples,
-        melFrames: f.melFrames, time: Date.now(), source
-      };
-      onMeowCaptured(f.legacy);
-    }
-
-    // --- 6. SYNTHETIC FELINE MEOW GENERATOR (NO-CAT TEST DECK) ---
-    // Base durations (seconds) of the four test meows, before random variation.
-    const MEOW_BASE_DUR = { chirp: 0.45, demand: 1.45, plea: 1.05, trill: 0.85 };
-
-    /** Small random variation so repeated fake meows are not bit-identical (like a real cat). */
-    function randJitter() {
-      const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 0.8;
-      return { f: 1 + 0.04 * g(), d: 1 + 0.06 * g() };
-    }
-
-    /**
-     * Schedules one synthetic meow on any (live or offline) context.
-     * @param {BaseAudioContext} ctx
-     * @param {string} type chirp | demand | plea | trill
-     * @param {number} now start time on ctx
-     * @param {{f:number,d:number}} jit pitch and duration factors
-     * @param {AudioNode} out destination node
-     * @returns {number} duration in seconds
-     */
-    function buildMeow(ctx, type, now, jit, out) {
-      const F = jit.f;
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      const formantFilter = ctx.createBiquadFilter();
-      const masterGain = ctx.createGain();
-
-      osc1.type = "sawtooth";
-      osc2.type = "triangle";
-      formantFilter.type = "bandpass";
-      formantFilter.Q.value = 3.2;
-
-      const duration = (MEOW_BASE_DUR[type] || 0.8) * jit.d;
-
-      if (type === "chirp") {
-        // Short chirp: rising ~480 → 690 Hz
-        osc1.frequency.setValueAtTime(480 * F, now);
-        osc1.frequency.exponentialRampToValueAtTime(690 * F, now + duration);
-        osc2.frequency.setValueAtTime(960 * F, now);
-        osc2.frequency.exponentialRampToValueAtTime(1380 * F, now + duration);
-        formantFilter.frequency.setValueAtTime(1450, now);
-        lfo.frequency.value = 6;
-        lfoGain.gain.value = 8;
-      } else if (type === "demand") {
-        // Long low demand: falling ~370 → 255 Hz
-        osc1.frequency.setValueAtTime(360 * F, now);
-        osc1.frequency.linearRampToValueAtTime(385 * F, now + 0.25 * jit.d);
-        osc1.frequency.exponentialRampToValueAtTime(255 * F, now + duration);
-        osc2.frequency.setValueAtTime(720 * F, now);
-        osc2.frequency.exponentialRampToValueAtTime(510 * F, now + duration);
-        formantFilter.frequency.setValueAtTime(920, now);
-        lfo.frequency.value = 4;
-        lfoGain.gain.value = 6;
-      } else if (type === "plea") {
-        // High rising plea: steep climb ~530 → 840 Hz
-        osc1.frequency.setValueAtTime(530 * F, now);
-        osc1.frequency.exponentialRampToValueAtTime(840 * F, now + duration * 0.85);
-        osc1.frequency.linearRampToValueAtTime(790 * F, now + duration);
-        osc2.frequency.setValueAtTime(1060 * F, now);
-        osc2.frequency.exponentialRampToValueAtTime(1680 * F, now + duration * 0.85);
-        formantFilter.frequency.setValueAtTime(1850, now);
-        lfo.frequency.value = 7;
-        lfoGain.gain.value = 12;
-      } else {
-        // Urgent trill: fast vibrato around ~510 Hz
-        osc1.frequency.setValueAtTime(490 * F, now);
-        osc1.frequency.linearRampToValueAtTime(540 * F, now + duration * 0.5);
-        osc1.frequency.linearRampToValueAtTime(470 * F, now + duration);
-        osc2.frequency.setValueAtTime(980 * F, now);
-        formantFilter.frequency.setValueAtTime(1320, now);
-        lfo.frequency.value = 26;
-        lfoGain.gain.value = 42;
-      }
-
-      // Envelope ("M-e-o-w" attack and release)
-      masterGain.gain.setValueAtTime(0.001, now);
-      masterGain.gain.linearRampToValueAtTime(0.32, now + 0.08);
-      masterGain.gain.setValueAtTime(0.28, now + duration - 0.14);
-      masterGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-      lfo.connect(lfoGain);
-      lfoGain.connect(osc1.frequency);
-      osc1.connect(formantFilter);
-      osc2.connect(formantFilter);
-      formantFilter.connect(masterGain);
-      masterGain.connect(out);
-
-      [osc1, osc2, lfo].forEach(o => { o.start(now); o.stop(now + duration + 0.02); });
-      return duration;
-    }
-
-    /**
-     * Renders a fake meow offline (same band-pass as the mic path), then runs it through a
-     * fresh EndpointDetector. Resolves to the detector event, or null.
-     */
-    async function renderMeowOffline(type, jit) {
-      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      const rate = 48000; // some Safari versions refuse offline rates below 22.05 kHz
-      const lead = 0.5, tail = 0.5;
-      const len = Math.ceil((lead + (MEOW_BASE_DUR[type] || 0.8) * jit.d + tail) * rate);
-      const oc = new OAC(1, len, rate);
-      const level = oc.createGain();
-      level.gain.value = 0.5; // roughly a cat a metre from the phone
-      const hp = oc.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 150; hp.Q.value = 0.707;
-      const lp = oc.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4000; lp.Q.value = 0.707;
-      level.connect(hp); hp.connect(lp); lp.connect(oc.destination);
-      buildMeow(oc, type, lead, jit, level);
-      const rendered = await new Promise((resolve, reject) => {
-        oc.oncomplete = (e) => resolve(e.renderedBuffer);        // old webkit API
-        const p = oc.startRendering();
-        if (p && p.then) p.then(resolve, reject);                // modern promise API
-      });
-      return detectSingleEvent(rendered.getChannelData(0), rate);
-    }
-
-    /** Runs a whole buffer through resampler + detector; returns the longest event. */
-    function detectSingleEvent(data, rate) {
-      const x = new ENGINE.StreamResampler(rate, ENGINE.SR).process(data);
-      // A touch of noise so the floor estimator sees a realistic quiet room.
-      for (let i = 0; i < x.length; i++) x[i] += (Math.random() - 0.5) * 2e-4;
-      const events = [];
-      const det = new ENGINE.EndpointDetector({ onEvent: (e) => events.push(e) });
-      det.push(x);
-      det.push(new Float32Array(Math.round(ENGINE.SR * 0.4))); // trailing silence closes any open event
-      events.sort((a, b) => b.voicedSamples - a.voicedSamples);
-      return events[0] || null;
-    }
-
-    /** Fake meow button: audible playback + the real feature pipeline on an offline copy. */
-    function playSimulatedMeow(type) {
-      ensureAudioContext();
-      const jit = randJitter();
-      const out = audioCtx.createGain();
-      out.connect(audioCtx.destination);
-      out.connect(analyser); // visible in the live view (the capture path is mic-only)
-      const duration = buildMeow(audioCtx, type, audioCtx.currentTime, jit, out);
-      selfOutputUntil = performance.now() + duration * 1000 + 400;
-      setCapturing(true);
-      const started = performance.now();
-      renderMeowOffline(type, jit).then((ev) => {
-        // Show the result when the audible meow ends, like a real one.
-        const wait = Math.max(0, duration * 1000 - (performance.now() - started));
-        setTimeout(() => {
-          setCapturing(false);
-          if (ev) processEvent(ev, "fake");
-          else showToast("That fake meow was too quiet to detect. Try again.", "warning");
-        }, wait);
-      }).catch((err) => {
-        setCapturing(false);
-        console.warn("Offline meow render failed:", err);
-      });
-    }
-
-    // --- 7. CLASSIFICATION & MATCHING ENGINE ---
-    /** UI entry point for a newly analysed meow: shows its numbers, then teaches or translates. */
-    function onMeowCaptured(features) {
-      lastCapturedFeatures = features;
-      displayCapturedFeatures(features);
-      updateCoach();
-      guideScroll(appState.mode === "train" ? "trainPanel" : "translatePanel");
-
-      if (appState.mode === "train") {
-        showToast(`Heard a meow! Now tap what ${appState.catName} wanted.`, "info");
-      } else {
-        performTranslationMatch(features);
-      }
-    }
-
-    /** Fills the "Latest meow heard" card with pitch, duration, contour and centroid. */
-    function displayCapturedFeatures(f) {
-      document.getElementById("emptyVectorState").classList.add("hidden");
-      const grid = document.getElementById("vectorMetricsGrid");
-      grid.classList.remove("hidden");
-      grid.classList.add("grid");
-
-      document.getElementById("captureTimestamp").textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      document.getElementById("metricPitch").textContent = `${f.pitch} Hz`;
-      document.getElementById("metricDuration").textContent = `${f.duration}s`;
-
-      let slopeText = "Flat →";
-      if (f.slope > 35) slopeText = `Rising ↗ (+${f.slope}Hz)`;
-      else if (f.slope < -35) slopeText = `Falling ↘ (${f.slope}Hz)`;
-      document.getElementById("metricSlope").textContent = slopeText;
-      document.getElementById("metricCentroid").textContent = `${f.centroid} Hz`;
-    }
-
-    /**
-     * Matches the last analysed meow against everything taught.
-     * Two vector spaces are kept side by side:
-     *   • current (featureVersion 2): 135-number embedding, cosine kNN (k=3, distance weighted),
-     *     prototype / diagonal Mahalanobis once an intent has 5+ examples, Unknown rejection,
-     *     and a small time-of-day prior for Hungry (see MeolloEngine.timePrior).
-     *   • legacy (featureVersion 1): the 5 numbers older versions stored (pitch, slope,
-     *     duration, centroid, roughness). They still count, matched with the original maths,
-     *     but the richer space leads whenever it has examples.
-     */
-    function matchEvent(ev) {
-      const isCurrent = (s) => s.featureVersion === ENGINE.FEATURE_VERSION && s.embedding && s.embedding.length === ENGINE.EMBED_DIM;
-      const cur = appState.samples.filter(isCurrent);
-      const old = appState.samples.filter(s => !isCurrent(s) && s.features);
-      const res = cur.length ? ENGINE.classify(ev.embedding, cur, {
-        k: 3, rejectSim: REJECT_SIM, date: new Date(), usePrior: appState.useTimePrior !== false
-      }) : null;
-      const leg = old.length ? ENGINE.classifyLegacy(ev.legacy, old) : null;
-      if (!leg) return res;
-
-      const legTotal = leg.reduce((a, l) => a + l.score, 0) || 1;
-      const legRanked = leg.map(l => ({
-        intentKey: l.intentKey, intentLabel: l.intentLabel, emoji: l.emoji,
-        prob: l.score / legTotal, bestSim: l.best, count: l.count, prior: 1, legacy: true
-      }));
-      if (!res) {
-        return { ranked: legRanked, best: legRanked[0], unknown: leg[0].score < LEGACY_ONLY_REJECT, bestSim: leg[0].score, legacyOnly: true };
-      }
-      const legKnown = leg[0].score >= LEGACY_OVERRIDE;
-      // Blend: the new space carries 75% of the vote, unless it says "never heard this",
-      // in which case older samples get the bigger say.
-      const wNew = res.unknown ? 0.2 : 0.75;
-      const merged = {};
-      res.ranked.forEach(r => { merged[r.intentKey] = { ...r, prob: r.prob * wNew }; });
-      legRanked.forEach(l => {
-        if (merged[l.intentKey]) merged[l.intentKey].prob += l.prob * (1 - wNew);
-        else merged[l.intentKey] = { ...l, prob: l.prob * (1 - wNew) };
-      });
-      const ranked = Object.values(merged).sort((a, b) => b.prob - a.prob);
-      return { ranked, best: ranked[0], unknown: res.unknown && !legKnown, bestSim: res.bestSim };
-    }
-
-    /** One-tap "teach this as…" buttons shown under an Unknown meow. */
-    function renderUnknownTeachChips() {
-      const wrap = document.getElementById("unknownTeachChips");
-      if (!wrap) return;
-      wrap.innerHTML = "";
-      const all = { ...INTENT_METADATA, ...appState.customIntents };
-      Object.entries(all).forEach(([key, meta]) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "min-h-[44px] px-3 rounded-xl bg-stone-900 hover:bg-amber-500/15 border border-stone-700 hover:border-amber-500/50 text-xs font-semibold text-stone-100 transition active:scale-95";
-        b.textContent = meta.emoji + " " + meta.label;
-        b.addEventListener("click", () => {
-          saveSampleForIntent(key, meta.label, meta.emoji);
-          document.getElementById("unknownTeachRow").classList.add("hidden");
-        });
-        wrap.appendChild(b);
-      });
-    }
-
-    function addTranslationHistoryEntry(title, metaText, quote, tone) {
-      const historyList = document.getElementById("translationHistoryList");
-      if (historyList.querySelector("p.italic")) historyList.innerHTML = "";
-      const entry = document.createElement("div");
-      entry.className = "p-2.5 rounded-xl bg-stone-950 border border-stone-800/80 text-xs flex flex-col gap-1";
-      const head = document.createElement("div");
-      head.className = "flex items-center justify-between";
-      const t = document.createElement("span");
-      t.className = "font-semibold " + (tone === "unknown" ? "text-amber-300" : "text-emerald-300");
-      t.textContent = title;
-      const m = document.createElement("span");
-      m.className = "text-[10px] font-mono text-stone-500";
-      m.textContent = metaText;
-      head.append(t, m);
-      const q = document.createElement("p");
-      q.className = "text-stone-300 italic";
-      q.textContent = quote;
-      entry.append(head, q);
-      historyList.prepend(entry);
-    }
-
-    function performTranslationMatch(features) {
-      if (appState.samples.length === 0) {
-        showToast("Nothing taught yet. Switch to 1. Teach first, or tap Try demo.", "warning");
-        return;
-      }
-      const ev = lastEvent;
-      if (!ev) return;
-      const match = matchEvent(ev);
-      if (!match) return;
-      renderSuggestions(match);   // top-3 meanings with confidence bars
-      addHistoryEntry(ev, match); // recording history (clip + thumbnail), confirm/correct later
-      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const cat = appState.catName.trim() || "RoMeow";
-
-      document.getElementById("noTranslationYet").classList.add("hidden");
-      document.getElementById("activeTranslationContent").classList.remove("hidden");
-      const teachRow = document.getElementById("unknownTeachRow");
-
-      if (match.unknown) {
-        // Rejection: nothing taught is close enough. Never guess; offer to teach it instead.
-        const pct = Math.max(3, Math.round(Math.max(0, match.bestSim) * 100));
-        document.getElementById("matchedIntentPill").textContent = "❓ Unknown meow";
-        document.getElementById("confidenceText").textContent = "New sound";
-        document.getElementById("confidenceBar").style.width = pct + "%";
-        const quote = "That one is new to me. What did " + cat + " want? Tap it below to teach me.";
-        document.getElementById("translatedQuoteText").textContent = quote;
-        document.getElementById("acousticMatchNote").textContent = "Not close to anything taught yet";
-        renderUnknownTeachChips();
-        teachRow.classList.remove("hidden");
-        addTranslationHistoryEntry("❓ Unknown meow", timeStr, "New sound, not spoken", "unknown");
-        return;
-      }
-      teachRow.classList.add("hidden");
-
-      const best = match.best;
-      const confidence = Math.min(99, Math.max(1, Math.round(best.prob * 100)));
-      const phrase = generatePhraseForIntent(best.intentKey, best.intentLabel);
-      const now = Date.now();
-      const repeat = ENGINE.isRepeat(lastTrigger, best.intentKey, now, 10000);
-
-      document.getElementById("matchedIntentPill").textContent = best.emoji + " " + best.intentLabel;
-      document.getElementById("confidenceText").textContent = confidence + "% Match";
-      document.getElementById("confidenceBar").style.width = confidence + "%";
-      document.getElementById("translatedQuoteText").textContent = phrase;
-      let note = "Closest to " + best.count + " taught example" + (best.count === 1 ? "" : "s");
-      if (best.legacy || match.legacyOnly) note += " (older recordings)";
-      if (best.prior && best.prior > 1.01) note += " • mealtime nudge";
-      if (repeat) note += " • same as a moment ago, not repeated aloud";
-      document.getElementById("acousticMatchNote").textContent = note;
-      addTranslationHistoryEntry(best.emoji + " " + best.intentLabel, confidence + "% • " + timeStr, '"' + phrase + '"');
-
-      // Repeat suppression: the same meaning is not spoken again within 10 s.
-      if (!repeat) {
-        lastTrigger = { intentKey: best.intentKey, time: now };
-        if (document.getElementById("autoSpeakCheckbox").checked) speakPhrase(phrase);
-      } else {
-        lastSpokenPhrase = phrase;
-      }
-    }
-
-    // --- 7b. RECORDING HISTORY (last 50 meows, bird-app style) ---
-    // Every translated meow is kept with its 16 kHz clip (WAV Blob in IndexedDB "history"),
-    // a spectrogram thumbnail, the guess, and the time. ✓ confirms a guess and ✎ corrects it;
-    // both turn the meow into a new labeled example, so Meollo learns from everyday use.
-    const HISTORY_CAP = 50;
-    let meowHistory = []; // newest first, metadata only (clips stay in IndexedDB)
-
-    async function addHistoryEntry(ev, match) {
-      const best = match && !match.unknown ? match.best : null;
-      const row = {
-        id: ev.id, time: ev.time, featureVersion: ENGINE.FEATURE_VERSION,
-        unknown: !best, intentKey: best ? best.intentKey : null, intentLabel: best ? best.intentLabel : "Unknown meow",
-        emoji: best ? best.emoji : "❓", prob: best ? best.prob : 0, status: "guess",
-        embedding: ev.embedding, legacy: ev.legacy, thumb: melThumb(ev.melFrames)
-      };
-      meowHistory.unshift(row);
-      const dropped = meowHistory.splice(HISTORY_CAP);
-      renderHistory();
-      if (!storageReady) return;
-      try {
-        const wav = ENGINE.encodeWav16(ev.clip, ENGINE.SR);
-        try { await Store.put("history", { ...row, clip: new Blob([wav], { type: "audio/wav" }) }); }
-        catch (e) { await Store.put("history", { ...row, clip: wav }); }
-        for (const d of dropped) await Store.del("history", d.id); // oldest beyond 50 are dropped
-      } catch (err) { console.warn("Could not store history entry:", err); }
-    }
-
-    async function loadHistory() {
-      if (!storageReady) return;
-      try {
-        const rows = await Store.all("history");
-        meowHistory = rows.map(stripClip).sort((a, b) => b.time - a.time);
-        const extra = meowHistory.splice(HISTORY_CAP);
-        for (const d of extra) await Store.del("history", d.id);
-      } catch (err) { console.warn("Could not load history:", err); }
-      renderHistory();
-    }
-
-    /** Fetches a stored clip (Blob or ArrayBuffer) and returns Float32 16 kHz samples. */
-    async function loadClip(store, id) {
-      const row = await Store.get(store, id);
-      if (!row || !row.clip) return null;
-      const buf = row.clip instanceof Blob ? await row.clip.arrayBuffer() : row.clip;
-      return ENGINE.decodeWav16(buf).samples;
-    }
-
-    /** Plays a 16 kHz clip through the (already unlocked) AudioContext. */
-    function playClip(samples) {
-      const up = new ENGINE.StreamResampler(ENGINE.SR, audioCtx.sampleRate).process(samples);
-      const b = audioCtx.createBuffer(1, up.length, audioCtx.sampleRate);
-      b.getChannelData(0).set(up);
-      const s = audioCtx.createBufferSource();
-      s.buffer = b;
-      s.connect(audioCtx.destination);
-      s.connect(analyser);
-      selfOutputUntil = performance.now() + b.duration * 1000 + 400; // don't re-detect our own replay
-      s.start();
-    }
-
-    /** ✓ or correction: the history meow becomes a labeled example (clip copied along). */
-    async function labelHistoryEntry(row, key, meta, status) {
-      const sample = {
-        id: newId(), intentKey: key, intentLabel: meta.label, emoji: meta.emoji,
-        features: { ...row.legacy }, embedding: row.embedding.slice(),
-        featureVersion: row.featureVersion, timestamp: Date.now()
-      };
-      appState.samples.push(sample);
-      let clip = null;
-      try { if (storageReady) clip = await loadClip("history", row.id); } catch (e) { clip = null; }
-      await persistSample(sample, clip);
-      Object.assign(row, { intentKey: key, intentLabel: meta.label, emoji: meta.emoji, unknown: false, status });
-      if (storageReady) {
-        try {
-          const full = await Store.get("history", row.id);
-          if (full) await Store.put("history", { ...full, intentKey: key, intentLabel: meta.label, emoji: meta.emoji, unknown: false, status });
-        } catch (e) { console.warn("Could not update history entry:", e); }
-      }
-      saveState();
-      renderHistory();
-      showToast((status === "confirmed" ? "Confirmed: " : "Corrected to ") + meta.emoji + " " + meta.label + ". Meollo learned it.", "success");
-    }
-
-    /** Draws the Meow history list (thumbnail, time, guess, replay, confirm, fix). */
-    function renderHistory() {
-      const list = document.getElementById("meowHistoryList");
-      const count = document.getElementById("historyCount");
-      if (!list) return;
-      count.textContent = String(meowHistory.length);
-      list.innerHTML = "";
-      if (!meowHistory.length) {
-        list.innerHTML = '<p class="text-xs text-stone-400 italic">No meows yet. Translated meows show up here.</p>';
-        return;
-      }
-      const all = { ...INTENT_METADATA, ...appState.customIntents };
-      meowHistory.forEach(row => {
-        const item = document.createElement("div");
-        item.className = "p-2 rounded-xl bg-stone-950 border border-stone-800/80 flex items-center gap-2";
-        const img = document.createElement("img");
-        img.src = row.thumb; img.alt = ""; img.width = 72; img.height = 27;
-        img.className = "rounded-md border border-stone-800 shrink-0";
-        const mid = document.createElement("div");
-        mid.className = "flex-1 min-w-0";
-        const lab = document.createElement("div");
-        lab.className = "text-xs font-semibold truncate " + (row.unknown ? "text-amber-300" : "text-stone-100");
-        lab.textContent = row.emoji + " " + row.intentLabel + (row.status === "confirmed" ? " ✓" : row.status === "corrected" ? " ✎" : "");
-        const meta = document.createElement("div");
-        meta.className = "text-[10px] font-mono text-stone-500";
-        meta.textContent = new Date(row.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
-          (row.unknown || row.status !== "guess" ? "" : " • " + Math.round(row.prob * 100) + "%");
-        mid.append(lab, meta);
-
-        const play = document.createElement("button");
-        play.type = "button"; play.textContent = "▶"; play.setAttribute("aria-label", "Replay this meow");
-        play.className = "min-w-[40px] min-h-[40px] rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 text-sm";
-        play.addEventListener("click", () => {
-          ensureAudioContext(); // inside the tap (iOS)
-          if (!storageReady) { showToast("Replays need IndexedDB, which this browser blocked.", "warning"); return; }
-          loadClip("history", row.id).then(s => { if (s) playClip(s); }).catch(err => console.warn(err));
-        });
-        item.append(img, mid, play);
-
-        if (row.status === "guess") {
-          if (!row.unknown) {
-            const ok = document.createElement("button");
-            ok.type = "button"; ok.textContent = "✓"; ok.setAttribute("aria-label", "The guess was right");
-            ok.className = "min-w-[40px] min-h-[40px] rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm border border-emerald-500/30";
-            ok.addEventListener("click", () => labelHistoryEntry(row, row.intentKey, all[row.intentKey] || { label: row.intentLabel, emoji: row.emoji }, "confirmed"));
-            item.append(ok);
-          }
-          const fix = document.createElement("select");
-          fix.setAttribute("aria-label", "Correct the meaning");
-          fix.className = "max-w-[88px] min-h-[40px] rounded-lg bg-stone-900 border border-stone-700 text-[11px] text-stone-200 px-1";
-          fix.innerHTML = '<option value="">' + (row.unknown ? "Teach…" : "Fix…") + "</option>";
-          Object.entries(all).forEach(([k, m]) => {
-            const o = document.createElement("option");
-            o.value = k; o.textContent = m.emoji + " " + m.label;
-            fix.append(o);
-          });
-          fix.addEventListener("change", () => { if (fix.value) labelHistoryEntry(row, fix.value, all[fix.value], row.unknown ? "confirmed" : "corrected"); });
-          item.append(fix);
-        }
-        list.append(item);
-      });
-    }
-
-    /** Top-3 ranked meanings with confidence bars (shown for every translated meow). */
-    function renderSuggestions(match) {
-      const box = document.getElementById("suggestionList");
-      if (!box) return;
-      box.innerHTML = "";
-      (match.ranked || []).slice(0, 3).forEach((r, i) => {
-        const pct = Math.max(1, Math.round(r.prob * 100));
-        const row = document.createElement("div");
-        row.className = "flex items-center gap-2 text-xs";
-        const name = document.createElement("span");
-        name.className = "w-32 truncate " + (i === 0 && !match.unknown ? "text-stone-100 font-semibold" : "text-stone-400");
-        name.textContent = r.emoji + " " + r.intentLabel;
-        const track = document.createElement("div");
-        track.className = "flex-1 h-1.5 bg-stone-800 rounded-full overflow-hidden";
-        const bar = document.createElement("div");
-        bar.className = "h-full rounded-full " + (i === 0 && !match.unknown ? "bg-emerald-400" : "bg-stone-500");
-        bar.style.width = pct + "%";
-        track.append(bar);
-        const val = document.createElement("span");
-        val.className = "w-9 text-right font-mono text-stone-500";
-        val.textContent = pct + "%";
-        row.append(name, track, val);
-        box.append(row);
-      });
-    }
-
-    // --- 8. TRAINING & LIBRARY MANAGEMENT ---
-    /** Builds a labeled sample (metadata only; the audio clip goes to IndexedDB separately). */
-    function makeSample(id, intentKey, intentLabel, emoji, ev) {
-      return {
-        id, intentKey, intentLabel, emoji,
-        features: { ...ev.legacy },                 // 5 legacy numbers (old matcher + library card)
-        embedding: Array.from(ev.embedding),        // 135-number embedding (current matcher)
-        featureVersion: ENGINE.FEATURE_VERSION,
-        timestamp: Date.now()
-      };
-    }
-
-    function saveSampleForIntent(intentKey, intentLabel, emoji) {
-      if (!lastEvent) {
-        showToast("Play a meow first. Tap Listen or a fake meow, then tag it.", "warning");
-        return;
-      }
-      const sample = makeSample(newId(), intentKey, intentLabel, emoji, lastEvent);
-      appState.samples.push(sample);
-      persistSample(sample, lastEvent.clip);
-      saveState();
-      showToast("Saved! " + emoji + ' "' + intentLabel + '" taught to Meollo.', "success");
-
-      lastEvent = null;
-      lastCapturedFeatures = null;
-      document.getElementById("captureTimestamp").textContent = "Saved ✓";
-      updateCoach();
-      guideScroll("micToggleBtn"); // back up to the Listen button for the next meow
-    }
-
-    /** Adds a teach button for each user-defined meaning. */
-    function renderCustomIntentChips() {
-      const grid = document.getElementById("intentChipsGrid");
-      // Remove previously rendered custom chips
-      grid.querySelectorAll(".custom-chip-item").forEach(el => el.remove());
-
-      Object.entries(appState.customIntents).forEach(([key, meta]) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.dataset.intent = key;
-        btn.className = "custom-chip-item intent-chip-btn p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95";
-        btn.innerHTML = `
-          <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100 truncate">
-            <span class="text-lg">${meta.emoji}</span>
-            <span class="truncate">${meta.label}</span>
-          </span>
-          <span id="badge-${key}" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
-        `;
-        btn.addEventListener("click", () => saveSampleForIntent(key, meta.label, meta.emoji));
-        grid.appendChild(btn);
-      });
-    }
-
-    /** Refreshes the per-meaning counts, the Ready badge and the Sound library cards. */
-    function updateSampleBadgesAndLibrary() {
-      // Group samples by intentKey
-      const grouped = {};
-      appState.samples.forEach(s => {
-        if (!grouped[s.intentKey]) {
-          grouped[s.intentKey] = {
-            intentKey: s.intentKey,
-            intentLabel: s.intentLabel,
-            emoji: s.emoji,
-            items: []
-          };
-        }
-        grouped[s.intentKey].items.push(s);
-      });
-
-      // Update all badge counts
-      document.querySelectorAll("[id^='badge-']").forEach(el => {
-        const key = el.id.replace("badge-", "");
-        const count = grouped[key] ? grouped[key].items.length : 0;
-        el.textContent = count;
-        if (count > 0) {
-          el.className = "text-xs font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30";
-        } else {
-          el.className = "text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400";
-        }
-      });
-
-      // Show "Ready" badge on Live Translate tab if >= 2 intents trained
-      const distinctIntentCount = Object.keys(grouped).length;
-      const readyBadge = document.getElementById("readyBadge");
-      if (distinctIntentCount >= 2) {
-        readyBadge.classList.remove("hidden");
-      } else {
-        readyBadge.classList.add("hidden");
-      }
-
-      // Render Sound Imprint Library
-      const container = document.getElementById("imprintLibraryContainer");
-      updateCoach();
-      if (distinctIntentCount === 0) {
-        container.innerHTML = `
-          <div class="p-6 rounded-2xl border border-dashed border-stone-800 bg-stone-950/40 text-center">
-            <p class="text-sm text-stone-300">No meows learned yet.</p>
-            <p class="text-xs text-stone-400 mt-1">Tap <strong>Listen</strong> while your cat talks, then tag what they wanted. Or tap <strong>Try demo</strong> above.</p>
-          </div>
-        `;
-        return;
-      }
-
-      container.innerHTML = "";
-      Object.values(grouped).forEach(group => {
-        const count = group.items.length;
-        const avgPitch = Math.round(group.items.reduce((s, i) => s + i.features.pitch, 0) / count);
-        const avgDur = (group.items.reduce((s, i) => s + i.features.duration, 0) / count).toFixed(2);
-        const avgSlope = Math.round(group.items.reduce((s, i) => s + i.features.slope, 0) / count);
-
-        const card = document.createElement("div");
-        card.className = "p-4 rounded-2xl bg-stone-950 border border-stone-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
-        card.innerHTML = `
-          <div class="space-y-1">
-            <div class="flex items-center gap-2">
-              <span class="text-lg">${group.emoji}</span>
-              <span class="font-semibold text-sm text-white">${group.intentLabel}</span>
-              <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-amber-400">${count} sample${count > 1 ? 's' : ''}</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-3 text-xs text-stone-400 font-mono">
-              <span>Avg Pitch: <strong class="text-stone-200">${avgPitch} Hz</strong></span>
-              <span>•</span>
-              <span>Duration: <strong class="text-stone-200">${avgDur}s</strong></span>
-              <span>•</span>
-              <span>Contour: <strong class="text-stone-200">${avgSlope > 25 ? 'Rising ↗' : avgSlope < -25 ? 'Falling ↘' : 'Flat →'}</strong></span>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 self-end sm:self-center">
-            <button data-preview-intent="${group.intentKey}"
-              class="px-3 min-h-[44px] rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-medium text-amber-300 transition active:scale-95">
-              🔊 Hear it
-            </button>
-            <button data-delete-intent="${group.intentKey}" title="Forget this meaning" aria-label="Forget this meaning"
-              class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-stone-900 hover:bg-rose-500/20 text-stone-500 hover:text-rose-400 border border-stone-800 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-              </svg>
-            </button>
-          </div>
-        `;
-
-        card.querySelector("[data-preview-intent]").addEventListener("click", () => {
-          const phrase = generatePhraseForIntent(group.intentKey, group.intentLabel);
-          speakPhrase(phrase);
-          showToast(`"${phrase}"`, "info");
-        });
-
-        card.querySelector("[data-delete-intent]").addEventListener("click", () => {
-          appState.samples.filter(s => s.intentKey === group.intentKey).forEach(s => deleteStoredSample(s.id));
-          appState.samples = appState.samples.filter(s => s.intentKey !== group.intentKey);
-          delete appState.customIntents[group.intentKey];
-          renderCustomIntentChips();
-          saveState();
-          showToast(`Removed "${group.intentLabel}" from profile.`, "info");
-        });
-
-        container.appendChild(card);
-      });
-    }
-
-    /**
-     * Demo: 4 meanings × 3 slightly different fake meows, each rendered offline and run
-     * through the real detector + feature pipeline (no canned numbers).
-     */
-    async function seedDemoProfile() {
-      // Don't silently wipe a real profile: only the built-in demo samples (ids "demo…") may be replaced without asking.
-      const hasRealData = appState.samples.some(s => !String(s.id).startsWith("demo"));
-      if (hasRealData && !window.confirm("This replaces the meows you taught with 4 demo meanings. Continue?")) return;
-      ensureAudioContext(); // inside the tap: unlocks audio and speech on iOS
-      const btn = document.getElementById("demoAutoSeedBtn");
-      btn.disabled = true;
-      try {
-        const plan = [["demand", "hungry"], ["plea", "outside"], ["trill", "litter"], ["chirp", "attention"]];
-        const fresh = [];
-        for (const [type, key] of plan) {
-          for (let i = 0; i < 3; i++) {
-            const ev = await renderMeowOffline(type, randJitter());
-            if (!ev) continue;
-            const f = ENGINE.extractEventFeatures(ev.samples, ev, window.Meyda);
-            const meta = INTENT_METADATA[key];
-            fresh.push({ sample: makeSample("demo-" + key + "-" + i, key, meta.label, meta.emoji, f), clip: ev.samples });
-          }
-        }
-        // The user confirmed above (or only demo data existed), so replace the library.
-        const removed = appState.samples;
-        appState.samples = fresh.map(x => x.sample);
-        await Promise.all(removed.map(s => deleteStoredSample(s.id)));
-        await Promise.all(fresh.map(x => persistSample(x.sample, x.clip)));
-        saveState();
-        setMode("translate");
-        showToast("Demo loaded! Tap a fake meow to hear " + appState.catName + " be translated.", "success");
-      } catch (err) {
-        console.warn("Demo setup failed:", err);
-        showToast("Demo could not load. Check the connection and try again.", "warning");
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
-    // --- 9. MODE SWITCHING & EVENT LISTENERS ---
-    /** Switches between the 1. Teach and 2. Translate panels. */
-    function setMode(mode) {
-      appState.mode = mode;
-      const trainBtn = document.getElementById("modeTrainBtn");
-      const transBtn = document.getElementById("modeTranslateBtn");
-      const trainPanel = document.getElementById("trainPanel");
-      const transPanel = document.getElementById("translatePanel");
-
-      if (mode === "train") {
-        trainBtn.className = "flex-1 min-h-[48px] py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-amber-500 text-stone-950 shadow-md";
-        transBtn.className = "flex-1 min-h-[48px] py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all text-stone-400 hover:text-stone-200 hover:bg-stone-800/60";
-        trainPanel.classList.remove("hidden");
-        transPanel.classList.add("hidden");
-      } else {
-        transBtn.className = "flex-1 min-h-[48px] py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-emerald-500 text-stone-950 shadow-md";
-        trainBtn.className = "flex-1 min-h-[48px] py-3 px-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all text-stone-400 hover:text-stone-200 hover:bg-stone-800/60";
-        transPanel.classList.remove("hidden");
-        trainPanel.classList.add("hidden");
-      }
-      updateCoach();
-    }
-
-    // --- 10. UX HELPERS: coach bar, friendly mic errors, onboarding, two-tap confirm ---
-    // (Added in the UX pass. None of these touch the stored profile keys.)
-    const ONBOARD_KEY = "meollo_onboarded_v1"; // separate key: remembers that the intro was seen
-
-    /**
-     * Coach bar: one sentence that always says what to do next, based on the app's current state.
-     * Called whenever the mode, mic, captured meow, or saved samples change.
-     */
-    function updateCoach() {
-      const msgEl = document.getElementById("coachMsg");
-      const actEl = document.getElementById("coachAction");
-      if (!msgEl || !actEl) return;
-      const cat = appState.catName.trim() || "your cat";
-      const sampleCount = appState.samples.length;
-      const meanings = new Set(appState.samples.map(s => s.intentKey)).size;
-      let text = "";
-      let action = null;
-
-      if (appState.mode === "train") {
-        if (lastCapturedFeatures) {
-          text = "👂 Heard a meow! Now tap what " + cat + " wanted.";
-        } else if (sampleCount === 0) {
-          text = isMicActive
-            ? "👂 Listening. Let " + cat + " talk. When a meow is caught, tag it."
-            : "Step 1: tap the big Listen button. No cat handy? Tap a fake meow or Try demo.";
-        } else if (meanings < 2) {
-          text = "Nice! Now teach a different meaning. You need at least 2 (about 5 meows each works best).";
-        } else {
-          text = "✅ Ready! Meollo knows " + sampleCount + " meows. Switch to Translate to hear " + cat + " speak.";
-          action = { label: "Go to Translate →", fn: function () { setMode("translate"); saveState(); } };
-        }
-      } else {
-        if (sampleCount === 0) {
-          text = "Nothing to translate with yet. Teach Meollo a few meows first.";
-          action = { label: "← Go to Teach", fn: function () { setMode("train"); saveState(); } };
-        } else {
-          text = isMicActive
-            ? "🎙️ Translating live. Hold the phone near " + cat + " and wait for a meow."
-            : "Tap Listen to translate " + cat + " live, or tap a fake meow.";
-        }
-      }
-      msgEl.textContent = text;
-      if (action) {
-        actEl.textContent = action.label;
-        actEl.onclick = action.fn;
-        actEl.classList.remove("hidden");
-      } else {
-        actEl.classList.add("hidden");
-        actEl.onclick = null;
-      }
-      // Dim the tag buttons until there is a meow to tag (they still work; the toast explains).
-      const chips = document.getElementById("intentChipsGrid");
-      if (chips) chips.classList.toggle("opacity-60", !lastCapturedFeatures);
-    }
-
-    /**
-     * Turn a getUserMedia error into a clear explanation (HTTPS, iPhone permission prompt, etc.)
-     * and show it in the inline #micHelp panel, which stays visible until dismissed.
-     */
-    function showMicHelp(err) {
-      const name = (err && err.name) || "";
-      let title = "The microphone isn't available";
-      let steps = [];
-      if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
-        title = "Microphones only work on secure (https) pages";
-        steps = [
-          "Open Meollo from <strong>https://iamm3ta.github.io/Meollo/</strong>. A file or http:// page can't use the mic.",
-          "Safari inside some in-app browsers (Messages, Instagram) also blocks it. Open the link in Safari or Chrome."
-        ];
-      } else if (name === "NotAllowedError" || name === "SecurityError") {
-        title = "Meollo needs your OK to use the microphone";
-        steps = [
-          "<strong>iPhone:</strong> tap the <strong>aA</strong> icon in Safari's address bar → <strong>Website Settings</strong> → <strong>Microphone</strong> → <strong>Allow</strong>. Then reload and tap Listen again.",
-          "Still stuck? Open <strong>Settings → Safari → Microphone</strong> and choose <strong>Ask</strong> or <strong>Allow</strong>.",
-          "<strong>Android/desktop:</strong> tap the lock icon in the address bar → Permissions → Microphone → Allow."
-        ];
-      } else if (name === "NotFoundError" || name === "OverconstrainedError") {
-        title = "No microphone found";
-        steps = ["Check that your device has a microphone and that headphones or a Bluetooth device aren't hiding it."];
-      } else if (name === "NotReadableError" || name === "AbortError") {
-        title = "Another app is using the microphone";
-        steps = ["Close other apps or tabs that use the mic (calls, recorders), then tap Listen again."];
-      } else {
-        steps = ["Reload the page and tap Listen again. If it keeps happening, try Safari or Chrome."];
-      }
-      document.getElementById("micHelpTitle").textContent = title;
-      document.getElementById("micHelpBody").innerHTML = steps.map(function (s) { return "<p>" + s + "</p>"; }).join("");
-      const help = document.getElementById("micHelp");
-      help.classList.remove("hidden");
-      help.scrollIntoView({ behavior: "smooth", block: "nearest" }); // make sure a phone user sees it
-      document.getElementById("statusText").textContent = "Microphone off. See the help below";
-      updateCoach();
-    }
-
-    function hideMicHelp() {
-      const el = document.getElementById("micHelp");
-      if (el) el.classList.add("hidden");
-      if (!isMicActive) document.getElementById("statusText").textContent = "Not listening — tap the big button below";
-    }
-
-    /**
-     * On phones the tagging / translation card sits below the fold, so after a meow is heard (or a tag is saved)
-     * we gently scroll to where the next action is. Does nothing on large screens, where everything is visible.
-     */
-    function guideScroll(targetId) {
-      if (window.innerWidth >= 1024) return;
-      const el = document.getElementById(targetId);
-      if (el) setTimeout(function () { el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 250);
-    }
-
-    /**
-     * Two-tap confirmation for destructive buttons. First tap arms the button for 4 s
-     * ("Tap again to confirm"); a second tap inside that window runs the action.
-     */
-    function armConfirm(btn, action) {
-      if (!btn) return;
-      const original = btn.textContent.trim();
-      let timer = null;
-      btn.addEventListener("click", function () {
-        if (timer) {
-          clearTimeout(timer); timer = null;
-          btn.textContent = original;
-          btn.classList.remove("border-rose-500", "text-rose-400");
-          action();
-        } else {
-          btn.textContent = "Tap again to erase";
-          btn.classList.add("border-rose-500", "text-rose-400");
-          timer = setTimeout(function () {
-            timer = null;
-            btn.textContent = original;
-            btn.classList.remove("border-rose-500", "text-rose-400");
-          }, 4000);
-        }
-      });
-    }
-
-    // --- Onboarding (first-run intro, 4 steps) ---
-    const ONBOARD_STEPS = [
-      { image: "assets/kitten.jpg", title: "Meet Meollo",
-        body: "<p>This is Artie. Meollo learns what <strong>your</strong> cat's meows mean, then says it out loud.</p><p>It takes about two minutes to teach it the basics.</p>" },
-      { emoji: "🎤", title: "1. Teach it",
-        body: "<p>Tap the big <strong>Listen</strong> button and hold your phone near your cat. When a meow is caught, tap what it meant: <em>Hungry</em>, <em>Let me outside</em>, and so on.</p><p>About 5 meows per meaning works best. Your phone will ask to use the microphone. Tap <strong>Allow</strong>.</p>" },
-      { banner: "assets/step-translate.jpg", bannerAlt: "Artie points at an empty bowl: MEOW! MRROW! translates to fEeD mE, hOoMaN!", title: "2. Translate",
-        body: "<p>Switch to <strong>2. Translate</strong>. Now when your cat meows, Meollo picks the closest meaning and speaks it. Choose a voice at the top: Butler, Shakespeare, Sassy Teenager…</p>" },
-      { emoji: "🧪", title: "No cat nearby?",
-        body: "<p>Tap <strong>Try demo</strong>, then tap the fake meow buttons to see it work. Everything stays on this device. Nothing is uploaded.</p><p>The how to Meollo guide shows example situations.</p>" }
-    ];
-    let onboardIndex = 0;
-
-    /** Draws the current Quick tour step. */
-    function renderOnboarding() {
-      const step = ONBOARD_STEPS[onboardIndex];
-      const last = onboardIndex === ONBOARD_STEPS.length - 1;
-      document.getElementById("onboardCount").textContent = "Step " + (onboardIndex + 1) + " of " + ONBOARD_STEPS.length;
-      // Brand kitten image when the step has one, otherwise the step's emoji.
-      const iconEl = document.getElementById("onboardEmoji");
-      if (step.banner) {
-        // Full-width illustration for steps that have one (e.g. the Translate example).
-        iconEl.innerHTML = '<img src="' + step.banner + '" alt="' + (step.bannerAlt || '') + '" style="width:100%;height:auto;border-radius:16px;display:block" />';
-      } else if (step.image) { iconEl.innerHTML = '<img src="' + step.image + '" alt="" style="width:88px;height:88px;border-radius:20px;object-fit:cover" />'; }
-      else { iconEl.textContent = step.emoji; }
-      document.getElementById("onboardTitle").textContent = step.title;
-      document.getElementById("onboardBody").innerHTML = step.body;
-      document.getElementById("onboardDots").innerHTML = ONBOARD_STEPS.map(function (_, i) {
-        return '<span class="onboard-dot' + (i === onboardIndex ? " active" : "") + '"></span>';
-      }).join("");
-      document.getElementById("onboardBack").style.visibility = onboardIndex === 0 ? "hidden" : "visible";
-      document.getElementById("onboardNext").textContent = last ? "Got it. Let's go!" : "Next";
-      const guide = document.getElementById("onboardGuide");
-      guide.classList.toggle("hidden", !last);
-      guide.classList.toggle("flex", last);
-    }
-
-    function openOnboarding() {
-      onboardIndex = 0;
-      renderOnboarding();
-      document.getElementById("onboardOverlay").classList.add("open");
-      document.getElementById("onboardNext").focus();
-    }
-
-    function closeOnboarding() {
-      document.getElementById("onboardOverlay").classList.remove("open");
-      try { localStorage.setItem(ONBOARD_KEY, "1"); } catch (e) { /* private mode: just show again next time */ }
-    }
-
-    /** Wire up all the UX pieces. Called once at the end of the DOMContentLoaded handler. */
-    function initUX() {
-      document.getElementById("howToBtn").addEventListener("click", openOnboarding);
-      document.getElementById("onboardSkip").addEventListener("click", closeOnboarding);
-      document.getElementById("onboardBack").addEventListener("click", function () {
-        if (onboardIndex > 0) { onboardIndex--; renderOnboarding(); }
-      });
-      document.getElementById("onboardNext").addEventListener("click", function () {
-        if (onboardIndex < ONBOARD_STEPS.length - 1) { onboardIndex++; renderOnboarding(); }
-        else closeOnboarding();
-      });
-      document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeOnboarding();
-      });
-      document.getElementById("micHelpClose").addEventListener("click", hideMicHelp);
-      // First visit: show the intro (it sits under the launch splash until that fades out).
-      let seen = false;
-      try { seen = localStorage.getItem(ONBOARD_KEY) === "1"; } catch (e) {}
-      if (!seen) openOnboarding();
-      updateCoach();
-    }
-
-    document.addEventListener("DOMContentLoaded", () => {
-      initVoices();
-      loadState();
-      initStorage().then(() => { updateSampleBadgesAndLibrary(); updateCoach(); return loadHistory(); })
-        .then(() => renderHistory());
-
-      const priorToggle = document.getElementById("timePriorToggle");
-      priorToggle.checked = appState.useTimePrior !== false;
-      priorToggle.addEventListener("change", () => { appState.useTimePrior = priorToggle.checked; saveState(); });
-
-      // iOS suspends audio when the page is hidden or a call comes in: resume on return.
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) return; // the spectrogram loop stops itself while hidden
-        if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
-        if (analyser && !animFrameId) startVisualizerLoop();
-        if ("speechSynthesis" in window && window.speechSynthesis.paused) window.speechSynthesis.resume();
-      });
-
-      // Header Inputs
-      document.getElementById("catNameInput").addEventListener("input", (e) => {
-        appState.catName = e.target.value || "RoMeow";
-        updateDynamicNames();
-        saveState();
-      });
-
-      document.getElementById("ownerNameInput").addEventListener("input", (e) => {
-        appState.ownerName = e.target.value || "Human";
-        saveState();
-      });
-
-      document.getElementById("personaSelect").addEventListener("change", (e) => {
-        appState.persona = e.target.value;
-        saveState();
-      });
-
-      document.getElementById("testVoiceBtn").addEventListener("click", () => {
-        const persona = PERSONAS[appState.persona] || PERSONAS.narrator;
-        const cat = appState.catName.trim() || "RoMeow";
-        const owner = appState.ownerName.trim() || "Human";
-        const line = persona.preview(cat, owner);
-        speakPhrase(line);
-        showToast(`Voice Preview (${persona.name})`, "info");
-      });
-
-      // Mode Toggles
-      document.getElementById("modeTrainBtn").addEventListener("click", () => {
-        setMode("train");
-        saveState();
-      });
-      document.getElementById("modeTranslateBtn").addEventListener("click", () => {
-        setMode("translate");
-        saveState();
-        if (lastCapturedFeatures && appState.samples.length > 0) {
-          performTranslationMatch(lastCapturedFeatures);
-        }
-      });
-
-      // Mic & Sensitivity Controls
-      document.getElementById("micToggleBtn").addEventListener("click", toggleMicrophone);
-
-      document.getElementById("thresholdSlider").addEventListener("input", (e) => {
-        // The slider is an OFFSET on the adaptive trigger: 0.08 (default) = 0 dB, the right end = +12 dB
-        // (needs a louder meow above the room's noise floor), the left end ≈ -3 dB (more sensitive).
-        const v = parseFloat(e.target.value);
-        detectorOffsetDb = (v - 0.08) / 0.27 * 12;
-        if (detector) detector.offsetDb = detectorOffsetDb;
-        document.getElementById("thresholdVal").textContent = (detectorOffsetDb >= 0 ? "+" : "") + detectorOffsetDb.toFixed(0) + " dB";
-      });
-
-      // Simulated Meow Buttons
-      document.querySelectorAll(".sim-meow-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-          playSimulatedMeow(btn.dataset.sim);
-        });
-      });
-
-      // Built-in Intent Tagging Chips
-      document.querySelectorAll(".intent-chip-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const key = btn.dataset.intent;
-          const meta = INTENT_METADATA[key];
-          if (meta) {
-            saveSampleForIntent(key, meta.label, meta.emoji);
-          }
-        });
-      });
-
-      // Custom Intent Form
-      document.getElementById("customIntentForm").addEventListener("submit", (e) => {
-        e.preventDefault();
-        const input = document.getElementById("customIntentInput");
-        const label = input.value.trim();
-        if (!label) return;
-        const key = "custom_" + label.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-        if (!INTENT_METADATA[key] && !appState.customIntents[key]) {
-          appState.customIntents[key] = { label, emoji: "🐾" };
-          renderCustomIntentChips();
-        }
-        saveSampleForIntent(key, label, "🐾");
-        input.value = "";
-      });
-
-      // Replay Speech Button
-      document.getElementById("replaySpeechBtn").addEventListener("click", () => {
-        if (lastSpokenPhrase) speakPhrase(lastSpokenPhrase);
-      });
-
-      // Quick-Train Demo Data
-      document.getElementById("demoAutoSeedBtn").addEventListener("click", seedDemoProfile);
-
-      // Reset Profile Handlers
-      const handleReset = () => {
-        appState.samples = [];
-        appState.customIntents = {};
-        lastCapturedFeatures = null;
-        lastEvent = null;
-        lastTrigger = null;
-        // Reset also clears IndexedDB (samples + history) and the pre-upgrade backup copy.
-        if (storageReady) {
-          Store.clear("samples").catch(err => console.warn(err));
-          Store.clear("history").catch(err => console.warn(err));
-        }
-        try { localStorage.removeItem(LEGACY_BACKUP_KEY); } catch (e) {}
-        document.getElementById("unknownTeachRow").classList.add("hidden");
-        document.getElementById("suggestionList").innerHTML = "";
-        meowHistory = [];
-        renderHistory();
-        document.getElementById("emptyVectorState").classList.remove("hidden");
-        document.getElementById("vectorMetricsGrid").classList.add("hidden");
-        document.getElementById("noTranslationYet").classList.remove("hidden");
-        document.getElementById("activeTranslationContent").classList.add("hidden");
-        document.getElementById("translationHistoryList").innerHTML = `<p class="text-xs text-stone-400 italic">No translations yet. Your first one will appear here.</p>`;
-        renderCustomIntentChips();
-        saveState();
-        setMode("train");
-        showToast("All cleared. Ready to teach from scratch.", "info");
-      };
-
-      // Reset needs two taps so a thumb slip can't erase everything.
-      armConfirm(document.getElementById("desktopResetBtn"), handleReset);
-      armConfirm(document.getElementById("mobileResetBtn"), handleReset);
-      initUX();
-    });
-  </script>
+  <script src="js/meollo-store.js"></script>
+  <script src="js/meollo-voices.js"></script>
+  <script src="js/meollo-app.js"></script>
 </body>
 </html>
