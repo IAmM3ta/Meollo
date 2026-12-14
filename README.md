@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.jpg" alt="Meollo — Universal Cat Translator" width="420" /></p>
+
 # 🐱 Meollo — Universal Cat Translator
 
 **Meollo** is a client-side, zero-dependency web application that listens for feline vocalizations, extracts acoustic feature vectors in real time, learns what your cat's individual meows mean through quick human tagging, and translates them aloud using distinct character voice personas.
