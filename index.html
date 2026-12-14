@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meollo — Universal Cat Translator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Space Grotesk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            stone: {
+              850: '#1f1c1a',
+              900: '#171412',
+              950: '#0f0d0c',
+            },
+            amber: {
+              450: '#f59e0b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom subtle scrollbar and pulse animations */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #171412;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3f3a36;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #57504a;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      70% { transform: scale(1.12); opacity: 0; }
+      100% { transform: scale(1.12); opacity: 0; }
+    }
+    .animate-pulse-ring {
+      animation: pulseRing 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-stone-950 text-stone-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200 pb-12">
+
+  <!-- Top Navigation & Cat/Owner Setup Header -->
+  <header class="border-b border-stone-800/80 bg-stone-900/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <!-- Brand -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20 text-stone-950 font-bold text-xl">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 3c-1.5 0-2.9.3-4.1.9L5.2 2.2c-.5-.3-1.2 0-1.2.6v4.6C2.8 8.9 2 10.8 2 13c0 4.9 4.5 8 10 8s10-3.1 10-8c0-2.2-.8-4.1-2-5.6V2.8c0-.6-.7-.9-1.2-.6l-2.7 1.7C14.9 3.3 13.5 3 12 3zm-3.5 8.5c.8 0 1.5.7 1.5 1.5s-.7 1.5-1.5 1.5S7 13.8 7 13s.7-1.5 1.5-1.5zm7 0c.8 0 1.5.7 1.5 1.5s-.7 1.5-1.5 1.5-1.5-.7-1.5-1.5.7-1.5 1.5-1.5zM12 16c1.1 0 2 .6 2 1.2 0 .5-.9 1.3-2 1.3s-2-.8-2-1.3c0-.6.9-1.2 2-1.2z"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-display font-bold text-xl tracking-tight text-white">Meollo</h1>
+              <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">Bioacoustic AI</span>
+            </div>
+            <p class="text-xs text-stone-400">Personalized Feline Intent & Voice Translator</p>
+          </div>
+        </div>
+
+        <!-- Mobile Quick Reset -->
+        <button id="mobileResetBtn" class="lg:hidden text-xs text-stone-400 hover:text-rose-400 px-2.5 py-1.5 rounded-xl border border-stone-800 hover:border-rose-500/40 transition">
+          Reset Data
+        </button>
+      </div>
+
+      <!-- Cat, Owner & Persona Controls -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-center gap-2.5">
+        <!-- Cat Name -->
+        <div class="bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-1.5 flex items-center gap-2 focus-within:border-amber-500/60 transition">
+          <span class="text-xs text-stone-400 font-medium whitespace-nowrap">Cat:</span>
+          <input id="catNameInput" type="text" value="RoMeow" maxlength="24"
+            class="bg-transparent text-sm font-semibold text-amber-300 focus:outline-none w-full lg:w-24" placeholder="Cat Name" />
+        </div>
+
+        <!-- Owner Name -->
+        <div class="bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-1.5 flex items-center gap-2 focus-within:border-amber-500/60 transition">
+          <span class="text-xs text-stone-400 font-medium whitespace-nowrap">Human:</span>
+          <input id="ownerNameInput" type="text" value="Robert" maxlength="24"
+            class="bg-transparent text-sm font-semibold text-stone-100 focus:outline-none w-full lg:w-24" placeholder="Your Name" />
+        </div>
+
+        <!-- Voice Persona Selector + Test Button -->
+        <div class="flex items-center gap-1.5 sm:col-span-1">
+          <div class="bg-stone-950/80 border border-stone-800 rounded-xl px-2.5 py-1.5 flex items-center gap-2 flex-1 focus-within:border-amber-500/60 transition">
+            <span class="text-xs text-stone-400 font-medium whitespace-nowrap">Voice:</span>
+            <select id="personaSelect" class="bg-transparent text-sm font-medium text-stone-100 focus:outline-none w-full lg:w-48 cursor-pointer">
+              <option value="narrator" class="bg-stone-900">The Distinguished Narrator</option>
+              <option value="butler" class="bg-stone-900">Grumpy Victorian Butler</option>
+              <option value="shakespeare" class="bg-stone-900">Dramatic Shakespearean Actor</option>
+              <option value="teenager" class="bg-stone-900">Sassy Teenager</option>
+            </select>
+          </div>
+          <button id="testVoiceBtn" title="Preview Selected Voice"
+            class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-amber-400 border border-stone-700 text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+            </svg>
+            <span class="hidden sm:inline">Test</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification Toast Banner (Replaces alert) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Main Workspace Grid -->
+  <main class="max-w-6xl mx-auto px-4 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- LEFT COLUMN: Acoustic Sensor & Meow Simulator (7 cols) -->
+    <section class="lg:col-span-7 flex flex-col gap-5">
+
+      <!-- Mode Switcher Card -->
+      <div class="bg-stone-900 border border-stone-800 rounded-2xl p-2 flex items-center justify-between gap-2 shadow-xl">
+        <button id="modeTrainBtn"
+          class="flex-1 py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-amber-500 text-stone-950 shadow-md">
+          <span>🎓</span>
+          <span>1. Teach Meollo (Train)</span>
+        </button>
+        <button id="modeTranslateBtn"
+          class="flex-1 py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all text-stone-400 hover:text-stone-200 hover:bg-stone-800/60">
+          <span>🗣️</span>
+          <span>2. Live Translate</span>
+          <span id="readyBadge" class="hidden text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Ready</span>
+        </button>
+      </div>
+
+      <!-- Live Acoustic Visualizer & Mic Controls -->
+      <div class="bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl relative overflow-hidden">
+        <!-- Status Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2.5">
+            <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-stone-600"></span>
+            <span id="statusText" class="text-xs font-semibold uppercase tracking-wider text-stone-400">Sensor Idle — Use Mic or Test Deck</span>
+          </div>
+
+          <!-- Sensitivity Threshold Slider -->
+          <div class="flex items-center gap-2 bg-stone-950/70 px-3 py-1.5 rounded-xl border border-stone-800/80">
+            <label for="thresholdSlider" class="text-xs text-stone-400 font-medium">Trigger Gate:</label>
+            <input id="thresholdSlider" type="range" min="0.02" max="0.35" step="0.01" value="0.08"
+              class="w-20 accent-amber-500 cursor-pointer" />
+            <span id="thresholdVal" class="text-xs font-mono text-amber-400 w-8">8%</span>
+          </div>
+        </div>
+
+        <!-- Canvas Waveform / Frequency Visualizer -->
+        <div class="relative w-full h-44 bg-stone-950 rounded-2xl border border-stone-800/90 overflow-hidden mb-4">
+          <canvas id="audioCanvas" class="w-full h-full block"></canvas>
+
+          <!-- Overlay hint when idle -->
+          <div id="canvasOverlay" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-4">
+            <p class="text-sm font-medium text-stone-400">Waiting for feline vocalization...</p>
+            <p class="text-xs text-stone-500 mt-1">Enable microphone or tap a simulated meow below</p>
+          </div>
+
+          <!-- Recording / Capturing Badge -->
+          <div id="capturingBadge" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+            Capturing Meow...
+          </div>
+        </div>
+
+        <!-- Primary Mic Button -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <button id="micToggleBtn"
+            class="flex-1 py-3.5 px-5 rounded-2xl font-semibold text-sm bg-stone-800 hover:bg-stone-750 text-white border border-stone-700 transition-all flex items-center justify-center gap-2.5 shadow-lg active:scale-[0.99]">
+            <svg id="micIcon" class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+            </svg>
+            <span id="micBtnLabel">Start Listening (Mic)</span>
+          </button>
+
+          <button id="demoAutoSeedBtn" title="Pre-load 4 sample acoustic profiles so you can test Live Translate immediately"
+            class="py-3.5 px-4 rounded-2xl font-medium text-xs bg-stone-950 hover:bg-stone-800 text-stone-300 border border-stone-800 transition flex items-center justify-center gap-1.5">
+            <span>⚡</span>
+            <span>Quick-Train Demo Data</span>
+          </button>
+        </div>
+
+        <!-- No-Cat Test Deck (Simulated Meows routed through the real Web Audio Analyzer) -->
+        <div class="mt-5 pt-5 border-t border-stone-800/80">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <span>🎛️ No-Cat Test Deck (Simulated Meows)</span>
+              </h3>
+              <p class="text-xs text-stone-400 mt-0.5">Synthesizes realistic feline pitch contours directly into the acoustic analyzer</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <button data-sim="chirp"
+              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-base">😺</span>
+                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">0.45s</span>
+              </div>
+              <div class="text-xs font-semibold text-stone-200">Short Chirp</div>
+              <div class="text-[11px] text-stone-500 mt-0.5">Rising • ~620 Hz</div>
+            </button>
+
+            <button data-sim="demand"
+              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-base">😾</span>
+                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">1.45s</span>
+              </div>
+              <div class="text-xs font-semibold text-stone-200">Long Low Demand</div>
+              <div class="text-[11px] text-stone-500 mt-0.5">Falling • ~310 Hz</div>
+            </button>
+
+            <button data-sim="plea"
+              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-base">🥺</span>
+                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">1.05s</span>
+              </div>
+              <div class="text-xs font-semibold text-stone-200">High Rising Plea</div>
+              <div class="text-[11px] text-stone-500 mt-0.5">Steep Rise • ~740 Hz</div>
+            </button>
+
+            <button data-sim="trill"
+              class="sim-meow-btn group p-3 rounded-2xl bg-stone-950 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/40 text-left transition active:scale-95">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-base">🙀</span>
+                <span class="text-[10px] font-mono text-stone-500 group-hover:text-amber-400">0.85s</span>
+              </div>
+              <div class="text-xs font-semibold text-stone-200">Urgent Trill</div>
+              <div class="text-[11px] text-stone-500 mt-0.5">Warble • ~510 Hz</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trained Sound Imprint Library -->
+      <div class="bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="font-display font-bold text-base text-white flex items-center gap-2">
+              <span>🧬</span>
+              <span><span class="dynamic-cat-name">RoMeow</span>'s Sound Imprint Library</span>
+            </h2>
+            <p class="text-xs text-stone-400 mt-0.5">Learned acoustic signatures & average bioacoustic metrics</p>
+          </div>
+          <button id="desktopResetBtn"
+            class="hidden lg:inline-flex items-center gap-1.5 text-xs font-medium text-stone-400 hover:text-rose-400 px-3 py-1.5 rounded-xl border border-stone-800 hover:border-rose-500/40 transition">
+            <span>Reset Profile</span>
+          </button>
+        </div>
+
+        <div id="imprintLibraryContainer" class="space-y-3">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Training Prompt OR Live Translation Output (5 cols) -->
+    <section class="lg:col-span-5 flex flex-col gap-5">
+
+      <!-- Acoustic Fingerprint Readout Card (Always visible when a meow was recently captured) -->
+      <div class="bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-stone-400">Latest Captured Acoustic Vector</h3>
+          <span id="captureTimestamp" class="text-[11px] font-mono text-stone-500">None yet</span>
+        </div>
+
+        <div id="emptyVectorState" class="py-6 text-center border border-dashed border-stone-800 rounded-2xl bg-stone-950/40">
+          <p class="text-sm text-stone-400">No meow captured yet</p>
+          <p class="text-xs text-stone-500 mt-1">Meow into your mic or click any simulated meow button</p>
+        </div>
+
+        <div id="vectorMetricsGrid" class="hidden grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
+          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
+            <div class="text-[11px] text-stone-400">Mean Pitch</div>
+            <div id="metricPitch" class="text-base font-display font-bold text-amber-400 mt-0.5">-- Hz</div>
+          </div>
+          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
+            <div class="text-[11px] text-stone-400">Duration</div>
+            <div id="metricDuration" class="text-base font-display font-bold text-stone-100 mt-0.5">-- s</div>
+          </div>
+          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
+            <div class="text-[11px] text-stone-400">Pitch Contour</div>
+            <div id="metricSlope" class="text-base font-display font-bold text-emerald-400 mt-0.5">--</div>
+          </div>
+          <div class="bg-stone-950 border border-stone-800/90 rounded-2xl p-3">
+            <div class="text-[11px] text-stone-400">Brightness / Centroid</div>
+            <div id="metricCentroid" class="text-base font-display font-bold text-sky-400 mt-0.5">-- Hz</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL A: TRAINING MODE ("Teach Meollo") -->
+      <div id="trainPanel" class="bg-stone-900 border border-amber-500/30 rounded-3xl p-5 shadow-xl transition-all">
+        <div class="flex items-center gap-2.5 mb-2">
+          <span class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center font-bold">?</span>
+          <div>
+            <h2 class="font-display font-bold text-lg text-white">What did <span class="dynamic-cat-name text-amber-400">RoMeow</span> want?</h2>
+            <p class="text-xs text-stone-400">Tag the captured meow to correlate its acoustic signature</p>
+          </div>
+        </div>
+
+        <!-- Quick-Tap Intent Chips -->
+        <div id="intentChipsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+          <button data-intent="hungry"
+            class="intent-chip-btn p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
+            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
+              <span class="text-lg">🍗</span>
+              <span>Hungry / Feed Me</span>
+            </span>
+            <span id="badge-hungry" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
+          </button>
+
+          <button data-intent="outside"
+            class="intent-chip-btn p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
+            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
+              <span class="text-lg">🚪</span>
+              <span>Let Me Outside</span>
+            </span>
+            <span id="badge-outside" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
+          </button>
+
+          <button data-intent="litter"
+            class="intent-chip-btn p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
+            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
+              <span class="text-lg">🧹</span>
+              <span>Clean Litter Box</span>
+            </span>
+            <span id="badge-litter" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
+          </button>
+
+          <button data-intent="attention"
+            class="intent-chip-btn p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95">
+            <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100">
+              <span class="text-lg">🧶</span>
+              <span>Play / Attention</span>
+            </span>
+            <span id="badge-attention" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
+          </button>
+        </div>
+
+        <!-- Custom Intent Input -->
+        <form id="customIntentForm" class="mt-4 pt-4 border-t border-stone-800/80 flex gap-2">
+          <input id="customIntentInput" type="text" maxlength="32" placeholder="Or type custom intent (e.g., Treats!)..."
+            class="flex-1 bg-stone-950 border border-stone-800 rounded-xl px-3.5 py-2.5 text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-500/60" />
+          <button type="submit"
+            class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-sm transition active:scale-95 whitespace-nowrap">
+            Save Tag
+          </button>
+        </form>
+
+        <!-- Helpful Tip -->
+        <div class="mt-4 p-3 rounded-2xl bg-stone-950/70 border border-stone-800/70 text-xs text-stone-400 leading-relaxed">
+          <strong class="text-stone-200">How to train fast:</strong> Trigger a simulated meow (e.g. <em>Long Low Demand</em>) and tap <em>Hungry</em>, then trigger a different meow (e.g. <em>High Rising Plea</em>) and tap <em>Let Me Outside</em>. Once 2+ intents have samples, switch to <strong>Live Translate</strong>!
+        </div>
+      </div>
+
+      <!-- PANEL B: PASSIVE TRANSLATOR MODE ("Live Translate") -->
+      <div id="translatePanel" class="hidden bg-stone-900 border border-emerald-500/30 rounded-3xl p-5 shadow-xl transition-all">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center font-bold">🎙️</span>
+            <div>
+              <h2 class="font-display font-bold text-lg text-white">Live Translation Feed</h2>
+              <p class="text-xs text-stone-400">Auto-speaks matched intent in selected persona</p>
+            </div>
+          </div>
+
+          <!-- Auto-Speak Toggle -->
+          <label class="flex items-center gap-2 cursor-pointer bg-stone-950 px-3 py-1.5 rounded-xl border border-stone-800">
+            <input id="autoSpeakCheckbox" type="checkbox" checked class="accent-emerald-500 w-4 h-4 cursor-pointer" />
+            <span class="text-xs font-semibold text-stone-200">Auto-Speak</span>
+          </label>
+        </div>
+
+        <!-- Latest Translation Result Box -->
+        <div id="translationResultCard" class="bg-stone-950 border border-stone-800 rounded-2xl p-4 mb-4">
+          <div id="noTranslationYet" class="py-6 text-center">
+            <p class="text-sm font-medium text-stone-300">Listening for <span class="dynamic-cat-name">RoMeow</span>...</p>
+            <p class="text-xs text-stone-500 mt-1">Trigger a meow via Mic or Test Deck to hear an instant translation</p>
+          </div>
+
+          <div id="activeTranslationContent" class="hidden">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span id="matchedIntentPill" class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                🍗 Hungry / Feed Me
+              </span>
+              <span id="confidenceText" class="text-xs font-mono font-bold text-amber-400">94% Match</span>
+            </div>
+
+            <!-- Confidence Bar -->
+            <div class="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden mb-3">
+              <div id="confidenceBar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 94%"></div>
+            </div>
+
+            <!-- Spoken Quote -->
+            <blockquote class="relative p-3.5 rounded-xl bg-stone-900/90 border border-stone-800 text-stone-100 italic text-sm leading-relaxed">
+              "<span id="translatedQuoteText">Hey Robert, I'm hungry. Feed me.</span>"
+            </blockquote>
+
+            <div class="mt-3 flex items-center justify-between">
+              <span id="acousticMatchNote" class="text-[11px] text-stone-400">Matched closest acoustic cluster</span>
+              <button id="replaySpeechBtn"
+                class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-semibold text-amber-400 flex items-center gap-1.5 transition active:scale-95">
+                <span>🔊 Replay Voice</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Translation History Log -->
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">Recent Translations</h4>
+          <div id="translationHistoryList" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+            <p class="text-xs text-stone-500 italic">No translations spoken yet.</p>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * MEOLLO — UNIVERSAL CAT TRANSLATOR
+     * Architecture:
+     * 1. State & Persistence (localStorage profile for cat, owner, persona, samples)
+     * 2. Web Audio API Engine (Live Mic + Real-Time Acoustic Feature Extraction)
+     * 3. Synthetic Feline Vocalization Generator (4 distinct acoustic archetypes)
+     * 4. Standardized Euclidean / Cosine Similarity Classifier
+     * 5. Web Speech API Synthesizer with 4 Character Personas & Catchphrase Templates
+     * ============================================================================
+     */
+
+    // --- 1. VOICE PERSONAS & COMEDIC PHRASE TEMPLATES ---
+    const PERSONAS = {
+      narrator: {
+        name: "The Distinguished Narrator",
+        pitch: 0.65,
+        rate: 0.85,
+        voiceHints: ["Daniel", "Arthur", "Google UK English Male", "Microsoft George", "Alex", "Fred", "Male"],
+        preview: (cat, owner) => `In the quiet kitchen of ${owner}, ${cat} contemplates the tragic emptiness of his food bowl.`
+      },
+      butler: {
+        name: "Grumpy Victorian Butler",
+        pitch: 0.90,
+        rate: 0.95,
+        voiceHints: ["Google UK English Male", "Daniel", "Arthur", "Oliver", "UK English", "British"],
+        preview: (cat, owner) => `Begging your pardon, Master ${owner}, but ${cat} insists his accommodations are dreadfully subpar.`
+      },
+      shakespeare: {
+        name: "Dramatic Shakespearean Actor",
+        pitch: 1.15,
+        rate: 1.05,
+        voiceHints: ["Google UK English Male", "Daniel", "Victoria", "Kate", "English"],
+        preview: (cat, owner) => `O cruel fate! Hark, ${owner}! Thy noble beast ${cat} doth cry unto the heavens!`
+      },
+      teenager: {
+        name: "Sassy Teenager",
+        pitch: 1.35,
+        rate: 1.15,
+        voiceHints: ["Samantha", "Google US English", "Zira", "Jenny", "Female", "Victoria"],
+        preview: (cat, owner) => `Ugh, ${owner}, literally stop ignoring me right now. Like, hello? I'm talking to you.`
+      }
+    };
+
+    const INTENT_METADATA = {
+      hungry: { label: "Hungry / Feed Me", emoji: "🍗" },
+      outside: { label: "Let Me Outside", emoji: "🚪" },
+      litter: { label: "Clean Litter Box", emoji: "🧹" },
+      attention: { label: "Play / Attention", emoji: "🧶" }
+    };
+
+    const PHRASE_TEMPLATES = {
+      hungry: {
+        narrator: [
+          "Hey {owner}, I'm hungry. Feed me.",
+          "{owner}, the bottom of my bowl is visible. This is an unforgivable tragedy.",
+          "Another hour passes, and still {owner} has failed to provide the salmon."
+        ],
+        butler: [
+          "Master {owner}, luncheon is severely overdue. Shall I summon the chef, or will you handle the kibble?",
+          "I hate to be a bother, {owner}, but my dish appears to be scandalously empty.",
+          "Ahem. Dinner service was scheduled three minutes ago, {owner}."
+        ],
+        shakespeare: [
+          "O {owner}! My stomach wails a tragic sonnet of starvation! Bring forth the feast!",
+          "To starve, or to be fed by {owner}—that is the question!",
+          "Hark! The bowl is bare, and my nine lives fade away without treats!"
+        ],
+        teenager: [
+          "Bro, {owner}, I'm literally starving. Put food in the bowl, it's not that hard.",
+          "OMG {owner}, I haven't eaten in like twenty minutes. Are you trying to ruin my life?",
+          "Hello? {owner}? Food. Now. Please and thank you."
+        ]
+      },
+      outside: {
+        narrator: [
+          "Hey {owner}, let me outside. The squirrels are plotting again.",
+          "{owner} holds the power to open the portal to the backyard, yet hesitates.",
+          "Open the door, {owner}. Adventure calls my name."
+        ],
+        butler: [
+          "If you would be so kind, {owner}, I require immediate access to the estate grounds.",
+          "Master {owner}, the patio door remains stubbornly closed. Rectify this at once.",
+          "I wish to inspect the perimeter, {owner}. Kindly operate the doorknob."
+        ],
+        shakespeare: [
+          "Unbar the gates, good {owner}! Let me roam the wild meadows beyond this glass!",
+          "What light through yonder sliding door breaks? Open it, {owner}, so I may immediately walk back in!",
+          "Free me from this carpeted prison, {owner}!"
+        ],
+        teenager: [
+          "{owner}, open the door! I need fresh air, I'm totally suffocating in here.",
+          "Like, why is this door even closed, {owner}? Let me out!",
+          "Come on {owner}, open up. Actually wait—okay yeah, open it."
+        ]
+      },
+      litter: {
+        narrator: [
+          "Hey {owner}, clean my litter box! Don't be lazy!",
+          "A refined creature cannot be expected to use such facilities, {owner}.",
+          "{owner}, sanitation duties await your immediate attention."
+        ],
+        butler: [
+          "Master {owner}, the powder room is in a most dreadful state. Kindly attend to it.",
+          "I must insist you scoop the box immediately, {owner}. Standards must be maintained.",
+          "Ahem, {owner}. Housekeeping is urgently required in the facilities."
+        ],
+        shakespeare: [
+          "Something is rotten in the state of my litter box, {owner}! Cleanse it forthwith!",
+          "Away, foul odors! {owner}, wield thy scoop and restore honor to my corner!",
+          "O wretched box! I refuse to step foot within until {owner} makes it pristine!"
+        ],
+        teenager: [
+          "Ew, {owner}, gross! Go clean my litter box right now, I'm not even kidding.",
+          "Seriously {owner}? That box is tragic. Do your job.",
+          "Uh, {owner}, major red flag—my litter box needs scooping ASAP."
+        ]
+      },
+      attention: {
+        narrator: [
+          "Hey {owner}, drop what you're doing and admire me.",
+          "The human stares at a glowing rectangle while {cat} demands chin scratches.",
+          "{owner}, it is time for vigorous laser-pointer cardio."
+        ],
+        butler: [
+          "Master {owner}, I have penciled you in for fifteen minutes of mandatory head scratches.",
+          "You appear terribly distracted, {owner}. Allow me to sit directly on your keyboard.",
+          "Entertainment is requested in the parlor, {owner}."
+        ],
+        shakespeare: [
+          "Bestow upon me thy gentle pets, sweet {owner}, lest I perish of boredom!",
+          "Look upon me, {owner}! Am I not the most majestic creature in all the realm?",
+          "Cast aside thy work, {owner}, and dangle the sacred feather!"
+        ],
+        teenager: [
+          "Pay attention to me, {owner}! Why are you ignoring me? Pet me right now!",
+          "Bored! So bored! {owner}, entertain me immediately.",
+          "Excuse me {owner}, I'm literally right here being adorable."
+        ]
+      },
+      default: {
+        narrator: [
+          "Hey {owner}, I am making a very specific request regarding: {intent}.",
+          "{owner}, surely you understand that {cat} requires {intent} immediately."
+        ],
+        butler: [
+          "Master {owner}, I am formally requesting {intent} at your earliest convenience."
+        ],
+        shakespeare: [
+          "Hear my plea, O {owner}! My heart desires {intent}!"
+        ],
+        teenager: [
+          "Ugh, {owner}, I obviously want {intent}. Duh!"
+        ]
+      }
+    };
+
+    // --- 2. APPLICATION STATE ---
+    const STORAGE_KEY = "meollo_profile_v1";
+
+    let appState = {
+      catName: "RoMeow",
+      ownerName: "Robert",
+      persona: "narrator",
+      mode: "train", // 'train' | 'translate'
+      samples: [],   // Array of { id, intentKey, intentLabel, emoji, features: { pitch, slope, duration, centroid, roughness }, timestamp }
+      customIntents: {} // key -> { label, emoji }
+    };
+
+    let lastCapturedFeatures = null;
+    let lastSpokenPhrase = "";
+    let availableVoices = [];
+
+    // Audio Engine Variables
+    let audioCtx = null;
+    let analyser = null;
+    let micStream = null;
+    let isMicActive = false;
+    let animFrameId = null;
+    let sensitivityThreshold = 0.08;
+
+    // Vocalization Segmentation Buffer
+    let isVocalizing = false;
+    let vocalStartTime = 0;
+    let silenceStartTime = 0;
+    let framePitchSamples = [];
+    let frameCentroidSamples = [];
+    let frameRmsSamples = [];
+
+    // --- 3. INITIALIZATION & PERSISTENCE ---
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          appState = { ...appState, ...parsed };
+        }
+      } catch (err) {
+        console.warn("Could not load saved Meollo profile:", err);
+      }
+      syncUIFromState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (err) {
+        console.warn("Could not save Meollo profile:", err);
+      }
+      updateSampleBadgesAndLibrary();
+    }
+
+    function syncUIFromState() {
+      document.getElementById("catNameInput").value = appState.catName;
+      document.getElementById("ownerNameInput").value = appState.ownerName;
+      document.getElementById("personaSelect").value = appState.persona;
+      updateDynamicNames();
+      renderCustomIntentChips();
+      updateSampleBadgesAndLibrary();
+      setMode(appState.mode);
+    }
+
+    function updateDynamicNames() {
+      const cat = appState.catName.trim() || "RoMeow";
+      document.querySelectorAll(".dynamic-cat-name").forEach(el => {
+        el.textContent = cat;
+      });
+    }
+
+    // Toast notification helper (never uses alert())
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const colors = {
+        info: "bg-stone-900 border-stone-700 text-stone-100",
+        success: "bg-emerald-950/95 border-emerald-500/50 text-emerald-200",
+        warning: "bg-amber-950/95 border-amber-500/50 text-amber-200",
+        error: "bg-rose-950/95 border-rose-500/50 text-rose-200"
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => toast.remove(), 300);
+      }, 3400);
+    }
+
+    // --- 4. WEB SPEECH SYNTHESIS (TTS) ---
+    function initVoices() {
+      if (!("speechSynthesis" in window)) return;
+      const load = () => {
+        availableVoices = window.speechSynthesis.getVoices();
+      };
+      load();
+      window.speechSynthesis.onvoiceschanged = load;
+    }
+
+    function pickBestVoiceForPersona(personaKey) {
+      if (!availableVoices.length) {
+        availableVoices = window.speechSynthesis.getVoices();
+      }
+      const persona = PERSONAS[personaKey] || PERSONAS.narrator;
+      for (const hint of persona.voiceHints) {
+        const match = availableVoices.find(v =>
+          v.name.toLowerCase().includes(hint.toLowerCase()) && v.lang.startsWith("en")
+        );
+        if (match) return match;
+      }
+      return availableVoices.find(v => v.lang.startsWith("en")) || availableVoices[0] || null;
+    }
+
+    function speakPhrase(text) {
+      if (!("speechSynthesis" in window)) {
+        showToast("Speech synthesis not supported in this browser.", "warning");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const persona = PERSONAS[appState.persona] || PERSONAS.narrator;
+      const utterance = new SpeechSynthesisUtterance(text);
+      const selectedVoice = pickBestVoiceForPersona(appState.persona);
+      if (selectedVoice) utterance.voice = selectedVoice;
+      utterance.pitch = persona.pitch;
+      utterance.rate = persona.rate;
+      utterance.volume = 1.0;
+      lastSpokenPhrase = text;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function generatePhraseForIntent(intentKey, intentLabel) {
+      const cat = appState.catName.trim() || "RoMeow";
+      const owner = appState.ownerName.trim() || "Robert";
+      const personaKey = appState.persona || "narrator";
+
+      const intentGroup = PHRASE_TEMPLATES[intentKey] || PHRASE_TEMPLATES.default;
+      const templates = intentGroup[personaKey] || intentGroup.narrator || PHRASE_TEMPLATES.default.narrator;
+      const raw = templates[Math.floor(Math.random() * templates.length)];
+
+      return raw
+        .replace(/\{owner\}/g, owner)
+        .replace(/\{cat\}/g, cat)
+        .replace(/\{intent\}/g, intentLabel.toLowerCase());
+    }
+
+    // --- 5. WEB AUDIO API: ANALYZER, SEGMENTER & FEATURE EXTRACTOR ---
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      if (!analyser) {
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.8;
+      }
+      if (!animFrameId) {
+        startVisualizerLoop();
+      }
+    }
+
+    async function toggleMicrophone() {
+      if (isMicActive) {
+        stopMicrophone();
+        return;
+      }
+      try {
+        ensureAudioContext();
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: false
+          }
+        });
+        const source = audioCtx.createMediaStreamSource(micStream);
+        source.connect(analyser);
+        isMicActive = true;
+
+        document.getElementById("micBtnLabel").textContent = "Stop Listening (Mic Active)";
+        document.getElementById("micToggleBtn").classList.add("border-amber-500", "bg-amber-500/15");
+        document.getElementById("statusDot").className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse";
+        document.getElementById("statusText").textContent = "Passive Listening Active — Waiting for Meow";
+        document.getElementById("canvasOverlay").classList.add("hidden");
+        showToast("Microphone active! Meollo is listening for vocalizations.", "success");
+      } catch (err) {
+        console.error("Mic access error:", err);
+        showToast("Microphone permission denied or unavailable. Use the No-Cat Test Deck below!", "warning");
+      }
+    }
+
+    function stopMicrophone() {
+      if (micStream) {
+        micStream.getTracks().forEach(t => t.stop());
+        micStream = null;
+      }
+      isMicActive = false;
+      isVocalizing = false;
+      document.getElementById("micBtnLabel").textContent = "Start Listening (Mic)";
+      document.getElementById("micToggleBtn").classList.remove("border-amber-500", "bg-amber-500/15");
+      document.getElementById("statusDot").className = "w-2.5 h-2.5 rounded-full bg-stone-600";
+      document.getElementById("statusText").textContent = "Sensor Idle — Use Mic or Test Deck";
+      document.getElementById("capturingBadge").classList.add("hidden");
+    }
+
+    /**
+     * Autocorrelation fundamental pitch detector (Hz)
+     * Tuned for feline fundamental frequencies (180 Hz – 1200 Hz)
+     */
+    function estimatePitchAutocorrelation(timeBuffer, sampleRate) {
+      const size = timeBuffer.length;
+      let rms = 0;
+      for (let i = 0; i < size; i++) {
+        rms += timeBuffer[i] * timeBuffer[i];
+      }
+      rms = Math.sqrt(rms / size);
+      if (rms < 0.015) return null;
+
+      const minPeriod = Math.floor(sampleRate / 1250); // ~1250 Hz max
+      const maxPeriod = Math.floor(sampleRate / 160);  // ~160 Hz min
+      let bestOffset = -1;
+      let bestCorrelation = 0;
+
+      for (let offset = minPeriod; offset <= maxPeriod; offset++) {
+        let correlation = 0;
+        let norm1 = 0;
+        let norm2 = 0;
+        for (let i = 0; i < size - offset; i++) {
+          correlation += timeBuffer[i] * timeBuffer[i + offset];
+          norm1 += timeBuffer[i] * timeBuffer[i];
+          norm2 += timeBuffer[i + offset] * timeBuffer[i + offset];
+        }
+        const denom = Math.sqrt(norm1 * norm2);
+        const normalizedCorr = denom > 0 ? correlation / denom : 0;
+        if (normalizedCorr > bestCorrelation) {
+          bestCorrelation = normalizedCorr;
+          bestOffset = offset;
+        }
+      }
+
+      if (bestCorrelation > 0.65 && bestOffset > 0) {
+        return sampleRate / bestOffset;
+      }
+      return null;
+    }
+
+    /**
+     * Spectral Centroid (brightness/nasality in Hz)
+     */
+    function computeSpectralCentroid(freqData, sampleRate) {
+      let weightedSum = 0;
+      let magnitudeSum = 0;
+      const nyquist = sampleRate / 2;
+      const binCount = freqData.length;
+
+      for (let i = 0; i < binCount; i++) {
+        const mag = freqData[i];
+        const freq = (i / binCount) * nyquist;
+        weightedSum += freq * mag;
+        magnitudeSum += mag;
+      }
+      return magnitudeSum > 0 ? weightedSum / magnitudeSum : 0;
+    }
+
+    /**
+     * Real-Time Visualizer + Automatic Meow Segmenter Loop
+     */
+    function startVisualizerLoop() {
+      const canvas = document.getElementById("audioCanvas");
+      const ctx = canvas.getContext("2d");
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        if (canvas.width !== rect.width || canvas.height !== rect.height) {
+          canvas.width = rect.width;
+          canvas.height = rect.height;
+        }
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      const timeData = new Float32Array(analyser.fftSize);
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+
+      function render() {
+        animFrameId = requestAnimationFrame(render);
+        resizeCanvas();
+
+        const width = canvas.width;
+        const height = canvas.height;
+        ctx.clearRect(0, 0, width, height);
+
+        // Background subtle grid
+        ctx.strokeStyle = "rgba(68, 64, 60, 0.25)";
+        ctx.lineWidth = 1;
+        for (let y = height * 0.25; y < height; y += height * 0.25) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+        }
+
+        analyser.getFloatTimeDomainData(timeData);
+        analyser.getByteFrequencyData(freqData);
+
+        // Compute current RMS energy
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          sumSq += timeData[i] * timeData[i];
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+        const now = performance.now();
+
+        // Segmenter state machine: detect vocalization onset and offset
+        if (rms >= sensitivityThreshold) {
+          silenceStartTime = 0;
+          if (!isVocalizing) {
+            isVocalizing = true;
+            vocalStartTime = now;
+            framePitchSamples = [];
+            frameCentroidSamples = [];
+            frameRmsSamples = [];
+            document.getElementById("capturingBadge").classList.remove("hidden");
+            document.getElementById("canvasOverlay").classList.add("hidden");
+          }
+
+          // Collect frame features
+          const pitch = estimatePitchAutocorrelation(timeData, audioCtx.sampleRate);
+          if (pitch) framePitchSamples.push(pitch);
+          frameCentroidSamples.push(computeSpectralCentroid(freqData, audioCtx.sampleRate));
+          frameRmsSamples.push(rms);
+
+          // Force finalize if vocalization exceeds 2.6 seconds
+          if ((now - vocalStartTime) > 2600) {
+            finalizeVocalizationSegment((now - vocalStartTime) / 1000);
+          }
+        } else if (isVocalizing) {
+          if (!silenceStartTime) {
+            silenceStartTime = now;
+          } else if ((now - silenceStartTime) > 160) {
+            // 160ms trailing silence confirms end of meow
+            const durationSec = (silenceStartTime - vocalStartTime) / 1000;
+            finalizeVocalizationSegment(durationSec);
+          }
+        }
+
+        // Draw Frequency Bars (subtle warm glow)
+        const barCount = 48;
+        const step = Math.floor((freqData.length * 0.45) / barCount);
+        const barWidth = (width / barCount) - 2;
+        for (let i = 0; i < barCount; i++) {
+          const val = freqData[i * step] / 255;
+          const barHeight = val * height * 0.85;
+          ctx.fillStyle = isVocalizing
+            ? `rgba(245, 158, 11, ${0.22 + val * 0.55})`
+            : `rgba(168, 162, 158, ${0.12 + val * 0.25})`;
+          ctx.beginPath();
+          ctx.roundRect(i * (barWidth + 2), height - barHeight, barWidth, barHeight, 4);
+          ctx.fill();
+        }
+
+        // Draw Live Waveform Line
+        ctx.lineWidth = isVocalizing ? 2.5 : 1.75;
+        ctx.strokeStyle = isVocalizing ? "#fbbf24" : "#78716c";
+        ctx.beginPath();
+        const sliceWidth = width / timeData.length;
+        let x = 0;
+        for (let i = 0; i < timeData.length; i += 4) {
+          const v = timeData[i] * 2.2;
+          const y = (height / 2) + (v * height * 0.45);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+          x += sliceWidth * 4;
+        }
+        ctx.stroke();
+
+        // Draw Trigger Gate Threshold Line
+        const gateY = height - Math.min(height - 8, (sensitivityThreshold * 2.6) * height);
+        ctx.strokeStyle = "rgba(244, 63, 94, 0.55)";
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, gateY);
+        ctx.lineTo(width, gateY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      render();
+    }
+
+    /**
+     * Finalizes a captured vocalization segment into a 5D Acoustic Feature Vector
+     */
+    function finalizeVocalizationSegment(durationSec) {
+      isVocalizing = false;
+      silenceStartTime = 0;
+      document.getElementById("capturingBadge").classList.add("hidden");
+
+      // Filter out micro-clicks (< 0.22s)
+      if (durationSec < 0.22 || frameRmsSamples.length < 3) {
+        return;
+      }
+
+      // 1. Mean fundamental pitch (Hz)
+      const validPitches = framePitchSamples.length > 0 ? framePitchSamples : [420];
+      const meanPitch = validPitches.reduce((a, b) => a + b, 0) / validPitches.length;
+
+      // 2. Pitch contour slope (difference between end third and start third in Hz)
+      let slope = 0;
+      if (validPitches.length >= 3) {
+        const third = Math.max(1, Math.floor(validPitches.length / 3));
+        const startAvg = validPitches.slice(0, third).reduce((a, b) => a + b, 0) / third;
+        const endAvg = validPitches.slice(-third).reduce((a, b) => a + b, 0) / third;
+        slope = endAvg - startAvg;
+      }
+
+      // 3. Mean Spectral Centroid (brightness/nasality)
+      const meanCentroid = frameCentroidSamples.reduce((a, b) => a + b, 0) / frameCentroidSamples.length;
+
+      // 4. RMS Energy Variance (roughness / trill modulation)
+      const meanRms = frameRmsSamples.reduce((a, b) => a + b, 0) / frameRmsSamples.length;
+      const variance = frameRmsSamples.reduce((acc, v) => acc + Math.pow(v - meanRms, 2), 0) / frameRmsSamples.length;
+      const roughness = Math.sqrt(variance) * 100;
+
+      const features = {
+        pitch: Math.round(meanPitch),
+        slope: Math.round(slope),
+        duration: Number(durationSec.toFixed(2)),
+        centroid: Math.round(meanCentroid),
+        roughness: Number(roughness.toFixed(2))
+      };
+
+      onMeowCaptured(features);
+    }
+
+    // --- 6. SYNTHETIC FELINE MEOW GENERATOR (NO-CAT TEST DECK) ---
+    function playSimulatedMeow(type) {
+      ensureAudioContext();
+      const now = audioCtx.currentTime;
+
+      // Main vocal cord oscillator + harmonic overtone + nasal formant filter
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      const formantFilter = audioCtx.createBiquadFilter();
+      const masterGain = audioCtx.createGain();
+
+      osc1.type = "sawtooth";
+      osc2.type = "triangle";
+
+      formantFilter.type = "bandpass";
+      formantFilter.Q.value = 3.2;
+
+      let duration = 0.8;
+
+      if (type === "chirp") {
+        // Short Chirp Meow: ~0.45s, rising 480Hz -> 690Hz
+        duration = 0.45;
+        osc1.frequency.setValueAtTime(480, now);
+        osc1.frequency.exponentialRampToValueAtTime(690, now + duration);
+        osc2.frequency.setValueAtTime(960, now);
+        osc2.frequency.exponentialRampToValueAtTime(1380, now + duration);
+        formantFilter.frequency.setValueAtTime(1450, now);
+        lfo.frequency.value = 6;
+        lfoGain.gain.value = 8;
+      } else if (type === "demand") {
+        // Long Low Demand: ~1.45s, falling 370Hz -> 255Hz
+        duration = 1.45;
+        osc1.frequency.setValueAtTime(360, now);
+        osc1.frequency.linearRampToValueAtTime(385, now + 0.25);
+        osc1.frequency.exponentialRampToValueAtTime(255, now + duration);
+        osc2.frequency.setValueAtTime(720, now);
+        osc2.frequency.exponentialRampToValueAtTime(510, now + duration);
+        formantFilter.frequency.setValueAtTime(920, now);
+        lfo.frequency.value = 4;
+        lfoGain.gain.value = 6;
+      } else if (type === "plea") {
+        // High Rising Plea: ~1.05s, steep climb 540Hz -> 830Hz
+        duration = 1.05;
+        osc1.frequency.setValueAtTime(530, now);
+        osc1.frequency.exponentialRampToValueAtTime(840, now + duration * 0.85);
+        osc1.frequency.linearRampToValueAtTime(790, now + duration);
+        osc2.frequency.setValueAtTime(1060, now);
+        osc2.frequency.exponentialRampToValueAtTime(1680, now + duration * 0.85);
+        formantFilter.frequency.setValueAtTime(1850, now);
+        lfo.frequency.value = 7;
+        lfoGain.gain.value = 12;
+      } else if (type === "trill") {
+        // Urgent Trill: ~0.85s, rapid vibrato modulation around 510Hz
+        duration = 0.85;
+        osc1.frequency.setValueAtTime(490, now);
+        osc1.frequency.linearRampToValueAtTime(540, now + duration * 0.5);
+        osc1.frequency.linearRampToValueAtTime(470, now + duration);
+        osc2.frequency.setValueAtTime(980, now);
+        formantFilter.frequency.setValueAtTime(1320, now);
+        lfo.frequency.value = 26; // Fast feline purr-trill vibrato
+        lfoGain.gain.value = 42;
+      }
+
+      // Envelope shaping ("M-e-o-w" attack and release)
+      masterGain.gain.setValueAtTime(0.001, now);
+      masterGain.gain.linearRampToValueAtTime(0.32, now + 0.08);
+      masterGain.gain.setValueAtTime(0.28, now + duration - 0.14);
+      masterGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      // Connect graph -> both speakers and live analyser!
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc1.frequency);
+
+      osc1.connect(formantFilter);
+      osc2.connect(formantFilter);
+      formantFilter.connect(masterGain);
+
+      masterGain.connect(analyser);
+      masterGain.connect(audioCtx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      lfo.start(now);
+
+      osc1.stop(now + duration + 0.02);
+      osc2.stop(now + duration + 0.02);
+      lfo.stop(now + duration + 0.02);
+    }
+
+    // --- 7. CLASSIFICATION & MATCHING ENGINE ---
+    function onMeowCaptured(features) {
+      lastCapturedFeatures = features;
+      displayCapturedFeatures(features);
+
+      if (appState.mode === "train") {
+        showToast(`Captured meow (${features.pitch} Hz, ${features.duration}s)! Tap what ${appState.catName} wanted.`, "info");
+      } else {
+        performTranslationMatch(features);
+      }
+    }
+
+    function displayCapturedFeatures(f) {
+      document.getElementById("emptyVectorState").classList.add("hidden");
+      const grid = document.getElementById("vectorMetricsGrid");
+      grid.classList.remove("hidden");
+      grid.classList.add("grid");
+
+      document.getElementById("captureTimestamp").textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      document.getElementById("metricPitch").textContent = `${f.pitch} Hz`;
+      document.getElementById("metricDuration").textContent = `${f.duration}s`;
+
+      let slopeText = "Flat →";
+      if (f.slope > 35) slopeText = `Rising ↗ (+${f.slope}Hz)`;
+      else if (f.slope < -35) slopeText = `Falling ↘ (${f.slope}Hz)`;
+      document.getElementById("metricSlope").textContent = slopeText;
+      document.getElementById("metricCentroid").textContent = `${f.centroid} Hz`;
+    }
+
+    /**
+     * Standardized Weighted Euclidean Similarity across the 5 acoustic dimensions
+     */
+    function classifyAcousticVector(queryFeatures) {
+      if (appState.samples.length === 0) return null;
+
+      // Feature scale normalizers (typical range widths for feline vocalizations)
+      const scales = {
+        pitch: 220,      // Hz
+        slope: 140,      // Hz delta
+        duration: 0.55,  // seconds
+        centroid: 500,   // Hz
+        roughness: 3.5   // RMS variance
+      };
+
+      const weights = {
+        pitch: 1.5,
+        slope: 1.3,
+        duration: 1.4,
+        centroid: 1.0,
+        roughness: 1.1
+      };
+
+      // Compute distance to every stored sample, then aggregate per intent (k-NN / nearest centroid blend)
+      const intentScores = {};
+
+      for (const sample of appState.samples) {
+        const sf = sample.features;
+        const dPitch = ((queryFeatures.pitch - sf.pitch) / scales.pitch) * weights.pitch;
+        const dSlope = ((queryFeatures.slope - sf.slope) / scales.slope) * weights.slope;
+        const dDur = ((queryFeatures.duration - sf.duration) / scales.duration) * weights.duration;
+        const dCent = ((queryFeatures.centroid - sf.centroid) / scales.centroid) * weights.centroid;
+        const dRough = ((queryFeatures.roughness - sf.roughness) / scales.roughness) * weights.roughness;
+
+        const dist = Math.sqrt(dPitch * dPitch + dSlope * dSlope + dDur * dDur + dCent * dCent + dRough * dRough);
+        // Convert distance to similarity score (0..1)
+        const similarity = Math.exp(-0.55 * dist);
+
+        if (!intentScores[sample.intentKey]) {
+          intentScores[sample.intentKey] = {
+            intentKey: sample.intentKey,
+            intentLabel: sample.intentLabel,
+            emoji: sample.emoji,
+            bestSim: similarity,
+            sumSim: similarity,
+            count: 1
+          };
+        } else {
+          intentScores[sample.intentKey].bestSim = Math.max(intentScores[sample.intentKey].bestSim, similarity);
+          intentScores[sample.intentKey].sumSim += similarity;
+          intentScores[sample.intentKey].count += 1;
+        }
+      }
+
+      const candidates = Object.values(intentScores).map(item => {
+        const avgSim = item.sumSim / item.count;
+        const blendedScore = (item.bestSim * 0.7) + (avgSim * 0.3);
+        return { ...item, score: blendedScore };
+      });
+
+      candidates.sort((a, b) => b.score - a.score);
+      const winner = candidates[0];
+
+      // Convert blended similarity to intuitive confidence percentage (52% - 99%)
+      const confidencePct = Math.min(99, Math.max(52, Math.round(winner.score * 100)));
+      return {
+        ...winner,
+        confidence: confidencePct
+      };
+    }
+
+    function performTranslationMatch(features) {
+      const match = classifyAcousticVector(features);
+      if (!match) {
+        showToast("No trained samples yet! Switch to 'Teach Meollo' first.", "warning");
+        return;
+      }
+
+      const phrase = generatePhraseForIntent(match.intentKey, match.intentLabel);
+
+      // Update Translation UI Card
+      document.getElementById("noTranslationYet").classList.add("hidden");
+      document.getElementById("activeTranslationContent").classList.remove("hidden");
+
+      document.getElementById("matchedIntentPill").textContent = `${match.emoji} ${match.intentLabel}`;
+      document.getElementById("confidenceText").textContent = `${match.confidence}% Match`;
+      document.getElementById("confidenceBar").style.width = `${match.confidence}%`;
+      document.getElementById("translatedQuoteText").textContent = phrase;
+      document.getElementById("acousticMatchNote").textContent = `Matched ${features.pitch} Hz (${features.duration}s) against ${match.count} stored sample(s)`;
+
+      // Add to history log
+      const historyList = document.getElementById("translationHistoryList");
+      if (historyList.querySelector("p.italic")) {
+        historyList.innerHTML = "";
+      }
+      const entry = document.createElement("div");
+      entry.className = "p-2.5 rounded-xl bg-stone-950 border border-stone-800/80 text-xs flex flex-col gap-1";
+      entry.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-emerald-300">${match.emoji} ${match.intentLabel}</span>
+          <span class="text-[10px] font-mono text-stone-500">${match.confidence}% • ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        </div>
+        <p class="text-stone-300 italic">"${phrase}"</p>
+      `;
+      historyList.prepend(entry);
+
+      // Speak aloud if Auto-Speak is enabled
+      if (document.getElementById("autoSpeakCheckbox").checked) {
+        speakPhrase(phrase);
+      }
+    }
+
+    // --- 8. TRAINING & LIBRARY MANAGEMENT ---
+    function saveSampleForIntent(intentKey, intentLabel, emoji) {
+      if (!lastCapturedFeatures) {
+        showToast("Capture or simulate a meow first before tagging!", "warning");
+        return;
+      }
+
+      appState.samples.push({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        intentKey,
+        intentLabel,
+        emoji,
+        features: { ...lastCapturedFeatures },
+        timestamp: Date.now()
+      });
+
+      saveState();
+      showToast(`Saved ${emoji} "${intentLabel}" imprint for ${appState.catName}!`, "success");
+
+      // Clear active captured prompt indicator subtly
+      lastCapturedFeatures = null;
+      document.getElementById("captureTimestamp").textContent = "Saved to profile ✓";
+    }
+
+    function renderCustomIntentChips() {
+      const grid = document.getElementById("intentChipsGrid");
+      // Remove previously rendered custom chips
+      grid.querySelectorAll(".custom-chip-item").forEach(el => el.remove());
+
+      Object.entries(appState.customIntents).forEach(([key, meta]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.intent = key;
+        btn.className = "custom-chip-item intent-chip-btn p-3.5 rounded-2xl bg-stone-950 hover:bg-amber-500/15 border border-stone-800 hover:border-amber-500/50 flex items-center justify-between transition active:scale-95";
+        btn.innerHTML = `
+          <span class="flex items-center gap-2.5 font-semibold text-sm text-stone-100 truncate">
+            <span class="text-lg">${meta.emoji}</span>
+            <span class="truncate">${meta.label}</span>
+          </span>
+          <span id="badge-${key}" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">0</span>
+        `;
+        btn.addEventListener("click", () => saveSampleForIntent(key, meta.label, meta.emoji));
+        grid.appendChild(btn);
+      });
+    }
+
+    function updateSampleBadgesAndLibrary() {
+      // Group samples by intentKey
+      const grouped = {};
+      appState.samples.forEach(s => {
+        if (!grouped[s.intentKey]) {
+          grouped[s.intentKey] = {
+            intentKey: s.intentKey,
+            intentLabel: s.intentLabel,
+            emoji: s.emoji,
+            items: []
+          };
+        }
+        grouped[s.intentKey].items.push(s);
+      });
+
+      // Update all badge counts
+      document.querySelectorAll("[id^='badge-']").forEach(el => {
+        const key = el.id.replace("badge-", "");
+        const count = grouped[key] ? grouped[key].items.length : 0;
+        el.textContent = count;
+        if (count > 0) {
+          el.className = "text-xs font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30";
+        } else {
+          el.className = "text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400";
+        }
+      });
+
+      // Show "Ready" badge on Live Translate tab if >= 2 intents trained
+      const distinctIntentCount = Object.keys(grouped).length;
+      const readyBadge = document.getElementById("readyBadge");
+      if (distinctIntentCount >= 2) {
+        readyBadge.classList.remove("hidden");
+      } else {
+        readyBadge.classList.add("hidden");
+      }
+
+      // Render Sound Imprint Library
+      const container = document.getElementById("imprintLibraryContainer");
+      if (distinctIntentCount === 0) {
+        container.innerHTML = `
+          <div class="p-6 rounded-2xl border border-dashed border-stone-800 bg-stone-950/40 text-center">
+            <p class="text-sm text-stone-400">No acoustic imprints learned yet.</p>
+            <p class="text-xs text-stone-500 mt-1">Record or simulate a meow and tag an intent, or click <strong>Quick-Train Demo Data</strong> above.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = "";
+      Object.values(grouped).forEach(group => {
+        const count = group.items.length;
+        const avgPitch = Math.round(group.items.reduce((s, i) => s + i.features.pitch, 0) / count);
+        const avgDur = (group.items.reduce((s, i) => s + i.features.duration, 0) / count).toFixed(2);
+        const avgSlope = Math.round(group.items.reduce((s, i) => s + i.features.slope, 0) / count);
+
+        const card = document.createElement("div");
+        card.className = "p-4 rounded-2xl bg-stone-950 border border-stone-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        card.innerHTML = `
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="text-lg">${group.emoji}</span>
+              <span class="font-semibold text-sm text-white">${group.intentLabel}</span>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-amber-400">${count} sample${count > 1 ? 's' : ''}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs text-stone-400 font-mono">
+              <span>Avg Pitch: <strong class="text-stone-200">${avgPitch} Hz</strong></span>
+              <span>•</span>
+              <span>Duration: <strong class="text-stone-200">${avgDur}s</strong></span>
+              <span>•</span>
+              <span>Contour: <strong class="text-stone-200">${avgSlope > 25 ? 'Rising ↗' : avgSlope < -25 ? 'Falling ↘' : 'Flat →'}</strong></span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 self-end sm:self-center">
+            <button data-preview-intent="${group.intentKey}"
+              class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-medium text-amber-300 transition active:scale-95">
+              🔊 Speak Phrase
+            </button>
+            <button data-delete-intent="${group.intentKey}" title="Delete samples for this intent"
+              class="p-1.5 rounded-xl bg-stone-900 hover:bg-rose-500/20 text-stone-500 hover:text-rose-400 border border-stone-800 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              </svg>
+            </button>
+          </div>
+        `;
+
+        card.querySelector("[data-preview-intent]").addEventListener("click", () => {
+          const phrase = generatePhraseForIntent(group.intentKey, group.intentLabel);
+          speakPhrase(phrase);
+          showToast(`"${phrase}"`, "info");
+        });
+
+        card.querySelector("[data-delete-intent]").addEventListener("click", () => {
+          appState.samples = appState.samples.filter(s => s.intentKey !== group.intentKey);
+          delete appState.customIntents[group.intentKey];
+          renderCustomIntentChips();
+          saveState();
+          showToast(`Removed "${group.intentLabel}" from profile.`, "info");
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    function seedDemoProfile() {
+      const demoSamples = [
+        {
+          id: "demo1", intentKey: "hungry", intentLabel: "Hungry / Feed Me", emoji: "🍗",
+          features: { pitch: 315, slope: -65, duration: 1.42, centroid: 940, roughness: 1.2 },
+          timestamp: Date.now()
+        },
+        {
+          id: "demo2", intentKey: "outside", intentLabel: "Let Me Outside", emoji: "🚪",
+          features: { pitch: 725, slope: 185, duration: 1.02, centroid: 1790, roughness: 1.8 },
+          timestamp: Date.now()
+        },
+        {
+          id: "demo3", intentKey: "litter", intentLabel: "Clean Litter Box", emoji: "🧹",
+          features: { pitch: 505, slope: -15, duration: 0.84, centroid: 1310, roughness: 4.6 },
+          timestamp: Date.now()
+        },
+        {
+          id: "demo4", intentKey: "attention", intentLabel: "Play / Attention", emoji: "🧶",
+          features: { pitch: 615, slope: 130, duration: 0.45, centroid: 1460, roughness: 1.4 },
+          timestamp: Date.now()
+        }
+      ];
+
+      appState.samples = demoSamples;
+      saveState();
+      setMode("translate");
+      showToast(`Loaded 4 trained acoustic profiles for ${appState.catName}! Try any simulated meow now.`, "success");
+    }
+
+    // --- 9. MODE SWITCHING & EVENT LISTENERS ---
+    function setMode(mode) {
+      appState.mode = mode;
+      const trainBtn = document.getElementById("modeTrainBtn");
+      const transBtn = document.getElementById("modeTranslateBtn");
+      const trainPanel = document.getElementById("trainPanel");
+      const transPanel = document.getElementById("translatePanel");
+
+      if (mode === "train") {
+        trainBtn.className = "flex-1 py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-amber-500 text-stone-950 shadow-md";
+        transBtn.className = "flex-1 py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all text-stone-400 hover:text-stone-200 hover:bg-stone-800/60";
+        trainPanel.classList.remove("hidden");
+        transPanel.classList.add("hidden");
+      } else {
+        transBtn.className = "flex-1 py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all bg-emerald-500 text-stone-950 shadow-md";
+        trainBtn.className = "flex-1 py-2.5 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all text-stone-400 hover:text-stone-200 hover:bg-stone-800/60";
+        transPanel.classList.remove("hidden");
+        trainPanel.classList.add("hidden");
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initVoices();
+      loadState();
+
+      // Header Inputs
+      document.getElementById("catNameInput").addEventListener("input", (e) => {
+        appState.catName = e.target.value || "RoMeow";
+        updateDynamicNames();
+        saveState();
+      });
+
+      document.getElementById("ownerNameInput").addEventListener("input", (e) => {
+        appState.ownerName = e.target.value || "Robert";
+        saveState();
+      });
+
+      document.getElementById("personaSelect").addEventListener("change", (e) => {
+        appState.persona = e.target.value;
+        saveState();
+      });
+
+      document.getElementById("testVoiceBtn").addEventListener("click", () => {
+        const persona = PERSONAS[appState.persona] || PERSONAS.narrator;
+        const cat = appState.catName.trim() || "RoMeow";
+        const owner = appState.ownerName.trim() || "Robert";
+        const line = persona.preview(cat, owner);
+        speakPhrase(line);
+        showToast(`Voice Preview (${persona.name})`, "info");
+      });
+
+      // Mode Toggles
+      document.getElementById("modeTrainBtn").addEventListener("click", () => {
+        setMode("train");
+        saveState();
+      });
+      document.getElementById("modeTranslateBtn").addEventListener("click", () => {
+        setMode("translate");
+        saveState();
+        if (lastCapturedFeatures && appState.samples.length > 0) {
+          performTranslationMatch(lastCapturedFeatures);
+        }
+      });
+
+      // Mic & Sensitivity Controls
+      document.getElementById("micToggleBtn").addEventListener("click", toggleMicrophone);
+
+      document.getElementById("thresholdSlider").addEventListener("input", (e) => {
+        sensitivityThreshold = parseFloat(e.target.value);
+        document.getElementById("thresholdVal").textContent = `${Math.round(sensitivityThreshold * 100)}%`;
+      });
+
+      // Simulated Meow Buttons
+      document.querySelectorAll(".sim-meow-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          playSimulatedMeow(btn.dataset.sim);
+        });
+      });
+
+      // Built-in Intent Tagging Chips
+      document.querySelectorAll(".intent-chip-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.intent;
+          const meta = INTENT_METADATA[key];
+          if (meta) {
+            saveSampleForIntent(key, meta.label, meta.emoji);
+          }
+        });
+      });
+
+      // Custom Intent Form
+      document.getElementById("customIntentForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const input = document.getElementById("customIntentInput");
+        const label = input.value.trim();
+        if (!label) return;
+        const key = "custom_" + label.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        if (!INTENT_METADATA[key] && !appState.customIntents[key]) {
+          appState.customIntents[key] = { label, emoji: "🐾" };
+          renderCustomIntentChips();
+        }
+        saveSampleForIntent(key, label, "🐾");
+        input.value = "";
+      });
+
+      // Replay Speech Button
+      document.getElementById("replaySpeechBtn").addEventListener("click", () => {
+        if (lastSpokenPhrase) speakPhrase(lastSpokenPhrase);
+      });
+
+      // Quick-Train Demo Data
+      document.getElementById("demoAutoSeedBtn").addEventListener("click", seedDemoProfile);
+
+      // Reset Profile Handlers
+      const handleReset = () => {
+        appState.samples = [];
+        appState.customIntents = {};
+        lastCapturedFeatures = null;
+        document.getElementById("emptyVectorState").classList.remove("hidden");
+        document.getElementById("vectorMetricsGrid").classList.add("hidden");
+        document.getElementById("noTranslationYet").classList.remove("hidden");
+        document.getElementById("activeTranslationContent").classList.add("hidden");
+        document.getElementById("translationHistoryList").innerHTML = `<p class="text-xs text-stone-500 italic">No translations spoken yet.</p>`;
+        renderCustomIntentChips();
+        saveState();
+        setMode("train");
+        showToast("Profile reset! Ready to train from scratch.", "info");
+      };
+
+      document.getElementById("desktopResetBtn").addEventListener("click", handleReset);
+      document.getElementById("mobileResetBtn").addEventListener("click", handleReset);
+    });
+  </script>
+</body>
+</html>
