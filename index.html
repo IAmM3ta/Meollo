@@ -515,6 +515,9 @@
               "<span id="translatedQuoteText">Hey Human, I'm hungry. Feed me.</span>"
             </blockquote>
 
+            <!-- Top 3 candidate meanings (bird-app style ranked list) -->
+            <div id="suggestionList" class="mt-3 space-y-1.5" aria-label="Top 3 guesses"></div>
+
             <div class="mt-3 flex items-center justify-between">
               <span id="acousticMatchNote" class="text-[11px] text-stone-400">Matched closest acoustic cluster</span>
               <button id="replaySpeechBtn"
@@ -531,6 +534,12 @@
           </div>
         </div>
 
+        <!-- Context prior (like a bird app's date/place filter): small, and it can be switched off -->
+        <label class="flex items-start gap-2 mb-4 text-xs text-stone-400 cursor-pointer">
+          <input id="timePriorToggle" type="checkbox" checked class="accent-emerald-500 w-4 h-4 mt-0.5 cursor-pointer" />
+          <span><strong class="text-stone-200">Use time of day.</strong> A small nudge toward Hungry around usual mealtimes (about 7:30 and 18:30). It only tips close calls.</span>
+        </label>
+
         <!-- Recent Translation History Log -->
         <div>
           <h4 class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">Recent Translations</h4>
@@ -539,6 +548,16 @@
           </div>
         </div>
       </div>
+
+      <!-- Meow history (bird-app style recordings list): collapsed by default to keep phones tidy -->
+      <details id="historySection" class="order-6 lg:order-none bg-stone-900 border border-stone-800 rounded-3xl p-5 shadow-xl">
+        <summary class="cursor-pointer select-none flex items-center justify-between min-h-[44px]">
+          <span class="font-display font-bold text-lg text-white">🗂️ Meow history</span>
+          <span id="historyCount" class="text-xs font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-300">0</span>
+        </summary>
+        <p class="text-xs text-stone-400 mt-2 mb-3">The last 50 meows Meollo heard. Tap ▶ to replay, ✓ if the guess was right, or pick the right meaning to fix it. Both teach Meollo.</p>
+        <div id="meowHistoryList" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+      </details>
 
     </section>
   </main>
@@ -868,7 +887,8 @@
       put(store, obj) { return this._tx(store, "readwrite", os => os.put(obj)); },
       del(store, id) { return this._tx(store, "readwrite", os => os.delete(id)); },
       clear(store) { return this._tx(store, "readwrite", os => os.clear()); },
-      all(store) { return this._tx(store, "readonly", os => os.getAll()); }
+      all(store) { return this._tx(store, "readonly", os => os.getAll()); },
+      get(store, id) { return this._tx(store, "readonly", os => os.get(id)); }
     };
 
     function stripClip(row) {
@@ -992,8 +1012,10 @@
     // pipeline, so the demo tests the real engine rather than canned numbers.
     const ENGINE = window.MeolloEngine;
     const REJECT_SIM = 0.4;        // cosine similarity below which a meow is "Unknown"
-    const LEGACY_REJECT = 0.3;     // same idea for the older 5-number samples (lenient: they were measured
-                                   // by the old analyser, so the new pipeline's numbers drift a little)
+    // Older 5-number samples were measured by the previous analyser, so the new pipeline's
+    // numbers drift a little from them. Two thresholds therefore:
+    const LEGACY_ONLY_REJECT = 0.15; // only old samples taught: reject just clearly foreign sounds
+    const LEGACY_OVERRIDE = 0.5;     // new space says "Unknown": old samples may overrule only if close
     let bandIn = null, bandOut = null;          // highpass / lowpass pair in front of detection
     let micSource = null, captureNode = null, captureSink = null;
     let resampler = null, detector = null;
@@ -1179,82 +1201,100 @@
     }
 
     /**
-     * Live visualizer (≈30 fps, paused while the page is hidden). Draws the band-passed
-     * input, glows amber while a meow is in progress, and shows the detector's current
-     * adaptive trigger level as a dashed line.
+     * Live scrolling mel spectrogram (bird-identification-app style), ≈30 fps.
+     * Reads the band-passed signal from the AnalyserNode, maps FFT bins to 64 mel rows
+     * between 150 Hz and 4.5 kHz, scrolls left by 2 px per frame, and shades the columns
+     * while a meow is being captured. Stops completely while the page is hidden.
      */
+    const SPEC_ROWS = 64, SPEC_FMIN = 150, SPEC_FMAX = 4500, SPEC_COL = 2;
+    // 256-step color ramp: near-black → violet → amber → white.
+    const SPEC_LUT = (() => {
+      const stops = [[12, 10, 9], [76, 29, 149], [217, 119, 6], [253, 230, 138], [255, 255, 255]];
+      const lut = [];
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255 * (stops.length - 1), k = Math.min(stops.length - 2, Math.floor(t)), f = t - k;
+        const c = stops[k].map((v, j) => Math.round(v + (stops[k + 1][j] - v) * f));
+        lut.push("rgb(" + c.join(",") + ")");
+      }
+      return lut;
+    })();
+    let specRows = null; // [loBin, hiBin] per mel row
+
     function startVisualizerLoop() {
       const canvas = document.getElementById("audioCanvas");
       const ctx = canvas.getContext("2d");
+      if (!specRows) {
+        const nb = analyser.frequencyBinCount, nyq = audioCtx.sampleRate / 2;
+        const hz2mel = f => 2595 * Math.log10(1 + f / 700), mel2hz = m => 700 * (Math.pow(10, m / 2595) - 1);
+        const m0 = hz2mel(SPEC_FMIN), m1 = hz2mel(SPEC_FMAX);
+        specRows = [];
+        for (let r = 0; r < SPEC_ROWS; r++) {
+          const lo = Math.floor(mel2hz(m0 + (m1 - m0) * r / SPEC_ROWS) / nyq * nb);
+          const hi = Math.max(lo + 1, Math.ceil(mel2hz(m0 + (m1 - m0) * (r + 1) / SPEC_ROWS) / nyq * nb));
+          specRows.push([lo, Math.min(nb, hi)]);
+        }
+      }
+      const spec = new Float32Array(analyser.frequencyBinCount);
+      let lastDraw = 0;
 
       function resizeCanvas() {
         const rect = canvas.parentElement.getBoundingClientRect();
-        if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
-          canvas.width = Math.round(rect.width);
-          canvas.height = Math.round(rect.height);
+        const w = Math.round(rect.width), h = Math.round(rect.height);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w; canvas.height = h;
+          ctx.fillStyle = SPEC_LUT[0]; ctx.fillRect(0, 0, w, h);
+        }
+      }
+
+      function render(ts) {
+        if (document.hidden) { animFrameId = null; return; } // restarted by the visibilitychange handler
+        animFrameId = requestAnimationFrame(render);
+        if (ts - lastDraw < 33) return;
+        lastDraw = ts;
+        resizeCanvas();
+        const w = canvas.width, h = canvas.height;
+        if (w < SPEC_COL * 2 || h < 2) return;
+        ctx.drawImage(canvas, SPEC_COL, 0, w - SPEC_COL, h, 0, 0, w - SPEC_COL, h); // scroll left
+        analyser.getFloatFrequencyData(spec);
+        const x = w - SPEC_COL, rowH = h / SPEC_ROWS;
+        for (let r = 0; r < SPEC_ROWS; r++) {
+          const [lo, hi] = specRows[r];
+          let s = 0;
+          for (let b = lo; b < hi; b++) s += isFinite(spec[b]) ? spec[b] : -140;
+          const db = s / (hi - lo);
+          const v = Math.max(0, Math.min(255, Math.round((db + 105) / 75 * 255))); // -105..-30 dBFS
+          ctx.fillStyle = SPEC_LUT[v];
+          ctx.fillRect(x, h - (r + 1) * rowH, SPEC_COL, rowH + 1);
+        }
+        if (capturing) {
+          // Shade the detected meow segment, plus a solid marker along the top edge.
+          ctx.fillStyle = "rgba(245, 158, 11, 0.22)";
+          ctx.fillRect(x, 0, SPEC_COL, h);
+          ctx.fillStyle = "#f59e0b";
+          ctx.fillRect(x, 0, SPEC_COL, 3);
         }
       }
       window.addEventListener("resize", resizeCanvas);
       resizeCanvas();
-
-      const timeData = new Float32Array(analyser.fftSize);
-      const freqData = new Uint8Array(analyser.frequencyBinCount);
-      let lastDraw = 0;
-
-      function render(ts) {
-        animFrameId = requestAnimationFrame(render);
-        if (document.hidden || ts - lastDraw < 33) return; // ~30 fps keeps phones cool
-        lastDraw = ts;
-        resizeCanvas();
-
-        const width = canvas.width;
-        const height = canvas.height;
-        ctx.clearRect(0, 0, width, height);
-
-        ctx.strokeStyle = "rgba(68, 64, 60, 0.25)";
-        ctx.lineWidth = 1;
-        for (let y = height * 0.25; y < height; y += height * 0.25) {
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
-        }
-
-        analyser.getFloatTimeDomainData(timeData);
-        analyser.getByteFrequencyData(freqData);
-
-        const barCount = 48;
-        const step = Math.floor((freqData.length * 0.45) / barCount);
-        const barWidth = (width / barCount) - 2;
-        for (let i = 0; i < barCount; i++) {
-          const val = freqData[i * step] / 255;
-          const barHeight = val * height * 0.85;
-          ctx.fillStyle = capturing
-            ? "rgba(245, 158, 11, " + (0.22 + val * 0.55) + ")"
-            : "rgba(168, 162, 158, " + (0.12 + val * 0.25) + ")";
-          ctx.fillRect(i * (barWidth + 2), height - barHeight, barWidth, barHeight);
-        }
-
-        ctx.lineWidth = capturing ? 2.5 : 1.75;
-        ctx.strokeStyle = capturing ? "#fbbf24" : "#78716c";
-        ctx.beginPath();
-        const sliceWidth = width / timeData.length;
-        let x = 0;
-        for (let i = 0; i < timeData.length; i += 4) {
-          const y = (height / 2) + (timeData[i] * 2.2 * height * 0.45);
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-          x += sliceWidth * 4;
-        }
-        ctx.stroke();
-
-        // Adaptive trigger level (peak ≈ RMS × √2), drawn on the waveform scale.
-        if (detector) {
-          const gate = Math.min(height / 2 - 4, detector.onThreshold() * 1.414 * 2.2 * height * 0.45);
-          ctx.strokeStyle = "rgba(244, 63, 94, 0.55)";
-          ctx.setLineDash([5, 5]);
-          ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.moveTo(0, height / 2 - gate); ctx.lineTo(width, height / 2 - gate); ctx.stroke();
-          ctx.setLineDash([]);
-        }
-      }
       animFrameId = requestAnimationFrame(render);
+    }
+
+    /** Small spectrogram thumbnail (PNG data URL) from a meow's 26-band mel frames. */
+    function melThumb(melFrames) {
+      const W = 96, H = 36;
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const g = c.getContext("2d");
+      g.fillStyle = SPEC_LUT[0]; g.fillRect(0, 0, W, H);
+      if (!melFrames || !melFrames.length) return c.toDataURL("image/png");
+      let lo = Infinity, hi = -Infinity;
+      melFrames.forEach(f => f.forEach(v => { if (v < lo) lo = v; if (v > hi) hi = v; }));
+      const span = (hi - lo) || 1, bands = melFrames[0].length, cw = W / melFrames.length, rh = H / bands;
+      melFrames.forEach((f, i) => f.forEach((v, b) => {
+        g.fillStyle = SPEC_LUT[Math.round(Math.pow((v - lo) / span, 1.3) * 255)];
+        g.fillRect(i * cw, H - (b + 1) * rh, cw + 0.5, rh + 0.5);
+      }));
+      return c.toDataURL("image/png");
     }
 
     /**
@@ -1487,10 +1527,10 @@
         intentKey: l.intentKey, intentLabel: l.intentLabel, emoji: l.emoji,
         prob: l.score / legTotal, bestSim: l.best, count: l.count, prior: 1, legacy: true
       }));
-      const legKnown = leg[0].score >= LEGACY_REJECT;
       if (!res) {
-        return { ranked: legRanked, best: legRanked[0], unknown: !legKnown, bestSim: leg[0].score, legacyOnly: true };
+        return { ranked: legRanked, best: legRanked[0], unknown: leg[0].score < LEGACY_ONLY_REJECT, bestSim: leg[0].score, legacyOnly: true };
       }
+      const legKnown = leg[0].score >= LEGACY_OVERRIDE;
       // Blend: the new space carries 75% of the vote, unless it says "never heard this",
       // in which case older samples get the bigger say.
       const wNew = res.unknown ? 0.2 : 0.75;
@@ -1553,6 +1593,8 @@
       if (!ev) return;
       const match = matchEvent(ev);
       if (!match) return;
+      renderSuggestions(match);   // top-3 meanings with confidence bars
+      addHistoryEntry(ev, match); // recording history (clip + thumbnail), confirm/correct later
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const cat = appState.catName.trim() || "RoMeow";
 
@@ -1600,6 +1642,176 @@
       } else {
         lastSpokenPhrase = phrase;
       }
+    }
+
+    // --- 7b. RECORDING HISTORY (last 50 meows, bird-app style) ---
+    // Every translated meow is kept with its 16 kHz clip (WAV Blob in IndexedDB "history"),
+    // a spectrogram thumbnail, the guess, and the time. ✓ confirms a guess and ✎ corrects it;
+    // both turn the meow into a new labeled example, so Meollo learns from everyday use.
+    const HISTORY_CAP = 50;
+    let meowHistory = []; // newest first, metadata only (clips stay in IndexedDB)
+
+    async function addHistoryEntry(ev, match) {
+      const best = match && !match.unknown ? match.best : null;
+      const row = {
+        id: ev.id, time: ev.time, featureVersion: ENGINE.FEATURE_VERSION,
+        unknown: !best, intentKey: best ? best.intentKey : null, intentLabel: best ? best.intentLabel : "Unknown meow",
+        emoji: best ? best.emoji : "❓", prob: best ? best.prob : 0, status: "guess",
+        embedding: ev.embedding, legacy: ev.legacy, thumb: melThumb(ev.melFrames)
+      };
+      meowHistory.unshift(row);
+      const dropped = meowHistory.splice(HISTORY_CAP);
+      renderHistory();
+      if (!storageReady) return;
+      try {
+        const wav = ENGINE.encodeWav16(ev.clip, ENGINE.SR);
+        try { await Store.put("history", { ...row, clip: new Blob([wav], { type: "audio/wav" }) }); }
+        catch (e) { await Store.put("history", { ...row, clip: wav }); }
+        for (const d of dropped) await Store.del("history", d.id); // oldest beyond 50 are dropped
+      } catch (err) { console.warn("Could not store history entry:", err); }
+    }
+
+    async function loadHistory() {
+      if (!storageReady) return;
+      try {
+        const rows = await Store.all("history");
+        meowHistory = rows.map(stripClip).sort((a, b) => b.time - a.time);
+        const extra = meowHistory.splice(HISTORY_CAP);
+        for (const d of extra) await Store.del("history", d.id);
+      } catch (err) { console.warn("Could not load history:", err); }
+      renderHistory();
+    }
+
+    /** Fetches a stored clip (Blob or ArrayBuffer) and returns Float32 16 kHz samples. */
+    async function loadClip(store, id) {
+      const row = await Store.get(store, id);
+      if (!row || !row.clip) return null;
+      const buf = row.clip instanceof Blob ? await row.clip.arrayBuffer() : row.clip;
+      return ENGINE.decodeWav16(buf).samples;
+    }
+
+    /** Plays a 16 kHz clip through the (already unlocked) AudioContext. */
+    function playClip(samples) {
+      const up = new ENGINE.StreamResampler(ENGINE.SR, audioCtx.sampleRate).process(samples);
+      const b = audioCtx.createBuffer(1, up.length, audioCtx.sampleRate);
+      b.getChannelData(0).set(up);
+      const s = audioCtx.createBufferSource();
+      s.buffer = b;
+      s.connect(audioCtx.destination);
+      s.connect(analyser);
+      selfOutputUntil = performance.now() + b.duration * 1000 + 400; // don't re-detect our own replay
+      s.start();
+    }
+
+    /** ✓ or correction: the history meow becomes a labeled example (clip copied along). */
+    async function labelHistoryEntry(row, key, meta, status) {
+      const sample = {
+        id: newId(), intentKey: key, intentLabel: meta.label, emoji: meta.emoji,
+        features: { ...row.legacy }, embedding: row.embedding.slice(),
+        featureVersion: row.featureVersion, timestamp: Date.now()
+      };
+      appState.samples.push(sample);
+      let clip = null;
+      try { if (storageReady) clip = await loadClip("history", row.id); } catch (e) { clip = null; }
+      await persistSample(sample, clip);
+      Object.assign(row, { intentKey: key, intentLabel: meta.label, emoji: meta.emoji, unknown: false, status });
+      if (storageReady) {
+        try {
+          const full = await Store.get("history", row.id);
+          if (full) await Store.put("history", { ...full, intentKey: key, intentLabel: meta.label, emoji: meta.emoji, unknown: false, status });
+        } catch (e) { console.warn("Could not update history entry:", e); }
+      }
+      saveState();
+      renderHistory();
+      showToast((status === "confirmed" ? "Confirmed: " : "Corrected to ") + meta.emoji + " " + meta.label + ". Meollo learned it.", "success");
+    }
+
+    function renderHistory() {
+      const list = document.getElementById("meowHistoryList");
+      const count = document.getElementById("historyCount");
+      if (!list) return;
+      count.textContent = String(meowHistory.length);
+      list.innerHTML = "";
+      if (!meowHistory.length) {
+        list.innerHTML = '<p class="text-xs text-stone-400 italic">No meows yet. Translated meows show up here.</p>';
+        return;
+      }
+      const all = { ...INTENT_METADATA, ...appState.customIntents };
+      meowHistory.forEach(row => {
+        const item = document.createElement("div");
+        item.className = "p-2 rounded-xl bg-stone-950 border border-stone-800/80 flex items-center gap-2";
+        const img = document.createElement("img");
+        img.src = row.thumb; img.alt = ""; img.width = 72; img.height = 27;
+        img.className = "rounded-md border border-stone-800 shrink-0";
+        const mid = document.createElement("div");
+        mid.className = "flex-1 min-w-0";
+        const lab = document.createElement("div");
+        lab.className = "text-xs font-semibold truncate " + (row.unknown ? "text-amber-300" : "text-stone-100");
+        lab.textContent = row.emoji + " " + row.intentLabel + (row.status === "confirmed" ? " ✓" : row.status === "corrected" ? " ✎" : "");
+        const meta = document.createElement("div");
+        meta.className = "text-[10px] font-mono text-stone-500";
+        meta.textContent = new Date(row.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
+          (row.unknown || row.status !== "guess" ? "" : " • " + Math.round(row.prob * 100) + "%");
+        mid.append(lab, meta);
+
+        const play = document.createElement("button");
+        play.type = "button"; play.textContent = "▶"; play.setAttribute("aria-label", "Replay this meow");
+        play.className = "min-w-[40px] min-h-[40px] rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 text-sm";
+        play.addEventListener("click", () => {
+          ensureAudioContext(); // inside the tap (iOS)
+          if (!storageReady) { showToast("Replays need IndexedDB, which this browser blocked.", "warning"); return; }
+          loadClip("history", row.id).then(s => { if (s) playClip(s); }).catch(err => console.warn(err));
+        });
+        item.append(img, mid, play);
+
+        if (row.status === "guess") {
+          if (!row.unknown) {
+            const ok = document.createElement("button");
+            ok.type = "button"; ok.textContent = "✓"; ok.setAttribute("aria-label", "The guess was right");
+            ok.className = "min-w-[40px] min-h-[40px] rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm border border-emerald-500/30";
+            ok.addEventListener("click", () => labelHistoryEntry(row, row.intentKey, all[row.intentKey] || { label: row.intentLabel, emoji: row.emoji }, "confirmed"));
+            item.append(ok);
+          }
+          const fix = document.createElement("select");
+          fix.setAttribute("aria-label", "Correct the meaning");
+          fix.className = "max-w-[88px] min-h-[40px] rounded-lg bg-stone-900 border border-stone-700 text-[11px] text-stone-200 px-1";
+          fix.innerHTML = '<option value="">' + (row.unknown ? "Teach…" : "Fix…") + "</option>";
+          Object.entries(all).forEach(([k, m]) => {
+            const o = document.createElement("option");
+            o.value = k; o.textContent = m.emoji + " " + m.label;
+            fix.append(o);
+          });
+          fix.addEventListener("change", () => { if (fix.value) labelHistoryEntry(row, fix.value, all[fix.value], row.unknown ? "confirmed" : "corrected"); });
+          item.append(fix);
+        }
+        list.append(item);
+      });
+    }
+
+    /** Top-3 ranked meanings with confidence bars (shown for every translated meow). */
+    function renderSuggestions(match) {
+      const box = document.getElementById("suggestionList");
+      if (!box) return;
+      box.innerHTML = "";
+      (match.ranked || []).slice(0, 3).forEach((r, i) => {
+        const pct = Math.max(1, Math.round(r.prob * 100));
+        const row = document.createElement("div");
+        row.className = "flex items-center gap-2 text-xs";
+        const name = document.createElement("span");
+        name.className = "w-32 truncate " + (i === 0 && !match.unknown ? "text-stone-100 font-semibold" : "text-stone-400");
+        name.textContent = r.emoji + " " + r.intentLabel;
+        const track = document.createElement("div");
+        track.className = "flex-1 h-1.5 bg-stone-800 rounded-full overflow-hidden";
+        const bar = document.createElement("div");
+        bar.className = "h-full rounded-full " + (i === 0 && !match.unknown ? "bg-emerald-400" : "bg-stone-500");
+        bar.style.width = pct + "%";
+        track.append(bar);
+        const val = document.createElement("span");
+        val.className = "w-9 text-right font-mono text-stone-500";
+        val.textContent = pct + "%";
+        row.append(name, track, val);
+        box.append(row);
+      });
     }
 
     // --- 8. TRAINING & LIBRARY MANAGEMENT ---
@@ -2031,12 +2243,18 @@
     document.addEventListener("DOMContentLoaded", () => {
       initVoices();
       loadState();
-      initStorage().then(() => { updateSampleBadgesAndLibrary(); updateCoach(); });
+      initStorage().then(() => { updateSampleBadgesAndLibrary(); updateCoach(); return loadHistory(); })
+        .then(() => renderHistory());
+
+      const priorToggle = document.getElementById("timePriorToggle");
+      priorToggle.checked = appState.useTimePrior !== false;
+      priorToggle.addEventListener("change", () => { appState.useTimePrior = priorToggle.checked; saveState(); });
 
       // iOS suspends audio when the page is hidden or a call comes in: resume on return.
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden) return;
+        if (document.hidden) return; // the spectrogram loop stops itself while hidden
         if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+        if (analyser && !animFrameId) startVisualizerLoop();
         if ("speechSynthesis" in window && window.speechSynthesis.paused) window.speechSynthesis.resume();
       });
 
@@ -2146,6 +2364,9 @@
         }
         try { localStorage.removeItem(LEGACY_BACKUP_KEY); } catch (e) {}
         document.getElementById("unknownTeachRow").classList.add("hidden");
+        document.getElementById("suggestionList").innerHTML = "";
+        meowHistory = [];
+        renderHistory();
         document.getElementById("emptyVectorState").classList.remove("hidden");
         document.getElementById("vectorMetricsGrid").classList.add("hidden");
         document.getElementById("noTranslationYet").classList.remove("hidden");

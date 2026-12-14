@@ -7,7 +7,7 @@ const p = await c.newPage(); const errs=[]; const warns=[];
 p.on('pageerror', e=>errs.push('pageerror: '+e.message));
 p.on('console', m=>{ if(m.type()==='error') errs.push('console: '+m.text()); if(m.type()==='warning') warns.push(m.text()); });
 p.on('dialog', d=>d.accept());
-const results=[]; const ok=(name,cond,info='')=>{results.push((cond?'ok  ':'FAIL')+' - '+name+(info?' ('+info+')':''));};
+const results=[]; const ok=(name,cond,info='')=>{console.log((cond?'ok  ':'FAIL')+' - '+name+(info?' ('+info+')':''));results.push((cond?'ok  ':'FAIL')+' - '+name+(info?' ('+info+')':''));};
 const W=(ms)=>p.waitForTimeout(ms);
 const idbCount = () => p.evaluate(()=>Store.all('samples').then(r=>({n:r.length, v:r.map(x=>x.featureVersion), blobs:r.filter(x=>x.clip instanceof Blob).length})));
 const pill = () => p.evaluate(()=>document.getElementById('matchedIntentPill').textContent.trim());
@@ -59,10 +59,27 @@ await p.evaluate(()=>{ const n=new Float32Array(16000*1.2); for(let i=4000;i<140
 await W(300);
 ok('1 kHz beep -> Unknown meow', (await pill()).includes('Unknown'), await pill());
 
+// G. bird-app features: suggestions, history, confirm/correct, spectrogram
+ok('top-3 suggestion bars shown', await p.evaluate(()=>document.querySelectorAll('#suggestionList > div').length>=2));
+const hist = await p.evaluate(()=>Store.all('history').then(r=>({n:r.length, blobs:r.filter(x=>x.clip instanceof Blob).length, ui:document.querySelectorAll('#meowHistoryList > div').length})));
+ok('history stores clips + renders entries', hist.n>=8 && hist.blobs===hist.n && hist.ui===hist.n, JSON.stringify(hist));
+await p.click('#historySection summary'); await W(200);
+const before = await p.evaluate(()=>appState.samples.length);
+await p.click('#meowHistoryList > div button[aria-label="The guess was right"]'); await W(500);
+await p.selectOption('#meowHistoryList > div:has(select) select >> nth=0', 'litter'); await W(500);
+ok('confirm + correct add labeled examples', await p.evaluate(()=>appState.samples.length) === before+2);
+await p.click('#meowHistoryList button[aria-label="Replay this meow"]'); await W(300);
+const spec = await p.evaluate(()=>{ const c=document.getElementById('audioCanvas'); const d=c.getContext('2d').getImageData(c.width-40,0,40,c.height).data; let s=0; for(let i=0;i<d.length;i+=4) s+=d[i]+d[i+1]+d[i+2]; return {avg:s/(d.length/4), anim: !!animFrameId}; });
+ok('spectrogram is drawing', spec.anim && spec.avg>40, JSON.stringify(spec));
+for (let i=0;i<45;i++) await p.evaluate(()=>{ const ev={...lastEvent, id:newId(), time:Date.now()}; addHistoryEntry(ev, null); });
+await W(1500);
+const capped = await p.evaluate(()=>Store.all('history').then(r=>r.length));
+ok('history capped at 50 (oldest dropped)', capped===50 && await p.evaluate(()=>meowHistory.length===50), String(capped));
+
 // E. reset (2 taps) clears IndexedDB, then teach synthetic meows from scratch
 await p.click('#desktopResetBtn'); await W(200); await p.click('#desktopResetBtn'); await W(800);
 ic = await idbCount();
-ok('2-tap reset clears IndexedDB + backup', ic.n===0 && await p.evaluate(()=>appState.samples.length===0 && !localStorage.getItem('meollo_samples_backup_v1')));
+ok('2-tap reset clears IndexedDB + backup + history', ic.n===0 && await p.evaluate(()=>Store.all('history').then(r=>r.length===0)) && await p.evaluate(()=>appState.samples.length===0 && !localStorage.getItem('meollo_samples_backup_v1')));
 const teach = {demand:'hungry', plea:'outside', chirp:'attention'};
 for (let r=0;r<2;r++) for (const [t,key] of Object.entries(teach)) {
   await p.click('[data-sim="'+t+'"]'); await W(2300);
@@ -79,6 +96,10 @@ const mic = await p.evaluate(()=>({active:isMicActive, worklet: captureNode && c
 ok('mic path runs (AudioWorklet capture + detector)', mic.active && mic.worklet==='AudioWorkletNode', JSON.stringify(mic));
 await p.click('#micToggleBtn'); await W(300);
 
+// H. iPhone-size layout screenshot
+await p.setViewportSize({width:390,height:844}); await p.click('#modeTranslateBtn'); await p.click('[data-sim="plea"]'); await W(2400);
+await p.screenshot({path:'stage2-phone.png', fullPage:true});
+ok('no horizontal overflow on phone', await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 console.log(results.join('\n'));
 console.log('console errors:', errs.length ? errs : 'none');
 console.log('warnings:', [...new Set(warns)].slice(0,6));
