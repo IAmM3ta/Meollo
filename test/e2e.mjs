@@ -8,7 +8,8 @@
 // the real fake-meow pipeline, the correction dock (confirm / fix / teach / custom meaning),
 // Unknown + repeat suppression + top-3, multi-cat (add / switch / per-cat model / rename / remove),
 // the drawer (tabs, history replay / confirm / fix, library, settings), share, onboarding,
-// microphone start/stop and help sheet, reset, and zero console errors.
+// microphone start/stop and help sheet, reset, zero console errors, and layout checks for a
+// narrow phone, a wide window, landscape, a custom meaning, and unconfirmed history rows.
 import { chromium } from 'playwright-core';
 const base = process.argv[2] || 'http://localhost:8765/';
 const shots = process.env.SHOTS || '';   // set to a folder to save the three phone screenshots
@@ -29,6 +30,30 @@ const text = (sel) => p.evaluate((s) => document.querySelector(s).textContent.tr
 const meow = async (type, wait = 2500) => { await p.click('#openDrawerBtn'); await p.click('#tabbtn-test'); await p.click('[data-sim="' + type + '"]'); await W(wait); };
 const tap = (key) => p.click('#pillGrid [data-intent="' + key + '"]');
 const stubSpeech = () => p.evaluate(() => { window.__spoke = []; window.speechSynthesis.speak = (u) => { if (u.text.trim()) window.__spoke.push(u.text); }; /* ignore the blank iOS unlock utterance */ });
+const fit = () => p.evaluate(() => {
+  const rect = (el) => el.getBoundingClientRect();
+  const menu = rect(document.getElementById('openDrawerBtn'));
+  const add = rect(document.getElementById('addMeaningBtn'));
+  const grid = document.getElementById('pillGrid');
+  const gr = rect(grid);
+  const listen = rect(document.getElementById('micToggleBtn'));
+  const spec = rect(document.getElementById('spectro'));
+  const card = rect(document.getElementById('translationCard'));
+  const last = grid.querySelector('.tag-pill:last-child');
+  const lr = last ? last.getBoundingClientRect() : { left: 0, right: 0, width: 0 };
+  return {
+    iw: innerWidth, ih: innerHeight,
+    menuR: menu.right, menuL: menu.left, menuW: menu.width,
+    addR: add.right, addL: add.left,
+    gridR: gr.right, gridL: gr.left,
+    scrollW: grid.scrollWidth, clientW: grid.clientWidth,
+    lastFully: !!last && lr.left >= gr.left - 1 && lr.right <= gr.right + 1 && lr.width > 20,
+    lastReachable: !!last && lr.width > 20,
+    listenH: listen.height, listenW: listen.width,
+    overlap: spec.bottom > card.top + 1 && spec.top < card.bottom - 1,
+    bodyOY: getComputedStyle(document.body).overflowY
+  };
+});
 
 // ---------- A. first visit: onboarding, then a clean single screen ----------
 await p.goto(base + 'index.html', { waitUntil: 'networkidle' });
@@ -69,6 +94,22 @@ const contrast = await p.evaluate(() => {
 });
 ok('muted and body text meet WCAG AA (4.5:1)', Object.values(contrast).every(v => v >= 4.5), JSON.stringify(contrast));
 ok('the how to Meollo guide link is on the card and in Settings', await p.evaluate(() => document.querySelector('#guideLinkCard').textContent.trim() === 'Open the how to Meollo guide' && document.querySelector('#guideLink').textContent.trim() === 'Open the how to Meollo guide'));
+ok('Hear a translation is on the first screen', await p.evaluate(() => {
+  const b = document.getElementById('hearDemoBtn');
+  const r = b.getBoundingClientRect();
+  return !!b && !b.hidden && r.height >= 44 && r.width >= 44 && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && document.getElementById('quickDeck').hidden;
+}));
+await p.setViewportSize({ width: 320, height: 844 }); await W(120);
+let layN = await fit();
+ok('H1/M1 at 320 the menu, + New and Listen stay inside', layN.menuL >= -0.5 && layN.menuR <= layN.iw + 0.5 && layN.menuW >= 43.5 && layN.gridR <= layN.iw + 0.5 && layN.listenW >= 44 && layN.lastFully, JSON.stringify(layN));
+await p.setViewportSize({ width: 1280, height: 800 }); await W(120);
+layN = await fit();
+ok('H1 at 1280 the menu stays inside the viewport', layN.menuL >= -0.5 && layN.menuR <= layN.iw + 0.5 && layN.gridR <= layN.iw + 0.5, JSON.stringify({ menuR: layN.menuR, iw: layN.iw, gridR: layN.gridR }));
+await p.setViewportSize({ width: 844, height: 390 }); await W(150);
+layN = await fit();
+ok('H3 in landscape Listen stays usable and clear of the card', layN.listenH >= 72 && layN.listenW >= 72 && !layN.overlap && layN.menuR <= layN.iw + 0.5 && layN.menuL >= -0.5, JSON.stringify(layN));
+ok('H3 a short viewport can scroll', layN.bodyOY === 'auto' || layN.bodyOY === 'scroll', layN.bodyOY);
+await p.setViewportSize({ width: 390, height: 844 }); await W(120);
 if (shots) await p.screenshot({ path: shots + '/screen-main-idle.png' });
 
 // ---------- B. drawer basics ----------
@@ -148,6 +189,16 @@ await p.fill('#customIntentInput', 'Treats'); await p.click('#newMeaningForm but
 ok('a custom meaning becomes a pill and tags the current meow', await p.evaluate(() => [...document.querySelectorAll('#pillGrid .tag-pill')].some(x => x.textContent.includes('Treats') && x.classList.contains('confirmed'))) && (await text('#intentBadge')).includes('Treats'));
 await p.reload({ waitUntil: 'networkidle' }); await ready();
 ok('the custom meaning survives a reload (stored per cat)', await p.evaluate(() => Object.values(appState.cats[0].customIntents).some(m => m.label === 'Treats') && [...document.querySelectorAll('#pillGrid .tag-pill')].some(x => x.textContent.includes('Treats'))));
+await p.setViewportSize({ width: 390, height: 844 }); await W(100);
+let h1 = await fit();
+ok('H1 after one custom meaning the header stays put and the pills scroll', h1.menuL >= -0.5 && h1.menuR <= h1.iw + 0.5 && h1.menuW >= 43.5 && h1.gridR <= h1.iw + 0.5 && h1.scrollW > h1.clientW + 2 && h1.lastReachable, JSON.stringify(h1));
+await p.setViewportSize({ width: 320, height: 844 }); await W(80);
+h1 = await fit();
+ok('H1 at 320 after a custom meaning the menu stays inside', h1.menuL >= -0.5 && h1.menuR <= h1.iw + 0.5 && h1.gridR <= h1.iw + 0.5, JSON.stringify({ menuR: h1.menuR, iw: h1.iw, gridR: h1.gridR, sw: h1.scrollW, cw: h1.clientW }));
+await p.setViewportSize({ width: 1280, height: 800 }); await W(80);
+h1 = await fit();
+ok('H1 at 1280 after a custom meaning the menu stays inside', h1.menuL >= -0.5 && h1.menuR <= h1.iw + 0.5 && h1.gridR <= h1.iw + 0.5, JSON.stringify({ menuR: h1.menuR, iw: h1.iw }));
+await p.setViewportSize({ width: 390, height: 844 }); await W(80);
 
 // ---------- H. history ----------
 await stubSpeech();
@@ -155,6 +206,20 @@ await meow('demand');
 await p.click('#openDrawerBtn'); await p.click('#tabbtn-history');
 const hrow = await p.evaluate(() => ({ n: document.querySelectorAll('#meowHistoryList .card-row').length, count: document.getElementById('historyCount').textContent, hasConfirm: !!document.querySelector('#meowHistoryList [data-act=confirm]'), hasFix: !!document.querySelector('#meowHistoryList [data-act=fix]') }));
 ok('history lists this cat\'s meows with replay, ✓ and Fix', hrow.n >= 1 && hrow.count === String(hrow.n) && hrow.hasConfirm && hrow.hasFix, JSON.stringify(hrow));
+const historyFit = () => p.evaluate(() => {
+  const title = document.querySelector('#meowHistoryList .card-row .title');
+  const row = title.closest('.card-row');
+  const tr = title.getBoundingClientRect();
+  const fix = row.querySelector('[data-act=fix]').getBoundingClientRect();
+  const okb = row.querySelector('[data-act=confirm]').getBoundingClientRect();
+  return { w: tr.width, text: title.textContent, fixR: fix.right, okR: okb.right, rowR: row.getBoundingClientRect().right, iw: innerWidth };
+});
+let hf = await historyFit();
+ok('H2 unconfirmed history shows the guess at 390', hf.w >= 80 && /Hungry/.test(hf.text) && hf.fixR <= hf.iw + 1 && hf.okR <= hf.iw + 1 && hf.rowR <= hf.iw + 1, JSON.stringify(hf));
+await p.setViewportSize({ width: 320, height: 844 }); await W(100);
+hf = await historyFit();
+ok('H2 unconfirmed history shows the guess at 320', hf.w >= 80 && /Hungry/.test(hf.text) && hf.fixR <= hf.iw + 1 && hf.okR <= hf.iw + 1 && hf.rowR <= hf.iw + 1, JSON.stringify(hf));
+await p.setViewportSize({ width: 390, height: 844 }); await W(80);
 await p.click('#meowHistoryList [data-act=play]'); await W(300);
 ok('replay plays a stored clip without errors', true);
 const n2 = (await idbSamples()).length;
@@ -295,6 +360,18 @@ const rs = await p.evaluate(async () => ({ s: (await Store.all('samples')).lengt
 ok('Reset clears every cat, sample, history row and backup, and starts a fresh Artie', rs.s === 0 && rs.h === 0 && rs.keys.every(k => k === null) && rs.cats.length === 1 && rs.cats[0].startsWith('Artie') && rs.n === 0, JSON.stringify(rs));
 await p.reload({ waitUntil: 'networkidle' }); await ready();
 ok('a reset stays reset after reload', await p.evaluate(() => appState.cats.length === 1 && allSamples.length === 0) && (await idbSamples()).length === 0);
+
+const g = await c.newPage();
+await g.setViewportSize({ width: 320, height: 800 });
+g.on('pageerror', e => errs.push('guide pageerror: ' + e.message));
+await g.goto(base + 'guide.html', { waitUntil: 'load' });
+await g.waitForTimeout(200);
+const gov = await g.evaluate(() => {
+  const panel = document.querySelector('.panel').getBoundingClientRect();
+  return { overflow: document.documentElement.scrollWidth - innerWidth, panelRight: panel.right, iw: innerWidth };
+});
+ok('guide.html at 320 does not overflow horizontally', gov.overflow <= 1 && gov.panelRight <= gov.iw + 1, JSON.stringify(gov));
+await g.close();
 
 ok('no console or page errors in the whole run', errs.length === 0, errs.slice(0, 3).join(' | '));
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

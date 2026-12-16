@@ -47,7 +47,7 @@ Every cat sounds a little different, and every cat uses its meows differently. M
 3. You tap the pill at the bottom for what the meow meant, for example 🍗 *Hungry* or 🚪 *Outside*. One tap confirms a right guess, fixes a wrong one, or teaches a new meow.
 4. Every new meow is compared with what you taught that cat. Meollo shows the likely meanings, says how sure it is, and speaks the best one.
 
-There are no modes to switch between. It is one screen: a **Listen** button with a live spectrogram, a translation card, and the correction pills. The menu (☰) holds the test meows, history, cats and settings.
+There are no modes to switch between. It is one screen: a **Listen** button with a live spectrogram, a translation card, and the correction pills. **Hear a translation** on that card plays a funny line in one tap, then leaves the fake meows on the card. The menu (☰) holds the test meows, history, cats and settings.
 
 If a meow sounds unlike anything you taught, Meollo does not guess. It says **Unknown meow** and offers a one-tap way to teach it.
 
@@ -116,7 +116,7 @@ Then open <http://localhost:8080>.
 6. **Pick a voice.** Narrator, Butler, Shakespeare or Teenager, at the top of the page.
 7. **More cats.** Tap **+** beside the cat names, give it a name, and teach it. Each cat keeps its own meows.
 
-No cat nearby? Open ☰ → **Test** and tap **Try demo**, or tap a fake meow and tag it as if your cat had meowed. You can reopen the intro any time with **❓ Quick tour** in Settings.
+No cat nearby? Tap **Hear a translation** on the card, or open ☰ → **Test** and tap **Try demo** or a fake meow. You can reopen the intro any time with **❓ Quick tour** in Settings.
 
 ## 👂 How it listens
 
@@ -172,7 +172,7 @@ The detector works on 10 ms hops of the 16 kHz stream.
 | Pre-roll | 200 ms ring buffer | Keeps the soft start of a chirp or trill |
 
 ### 4. Describe the meow (feature version 2)
-- **Frames:** 25 ms (400 samples) with a Hann window, every 10 ms (160 samples), zero-padded to a 512-point FFT for [Meyda](https://meyda.js.org) **5.6.3** (pinned from jsDelivr).
+- **Frames:** 25 ms (400 samples) with a Hann window, every 10 ms (160 samples), zero-padded to a 512-point FFT for [Meyda](https://meyda.js.org) **5.6.3** (included in the repository at `js/vendor/meyda.min.js`).
 - **Level normalisation:** each meow is scaled so its loudest frame has the same RMS, then given a fixed gain (×300). Meyda's MFCC uses log(1 + energy), which depends on level for quiet sounds, so this keeps a cat across the room matching the same cat up close.
 - **Per frame (16 base values):**
   - 13 MFCCs (the shape of the spectrum), divided by 50;
@@ -213,7 +213,7 @@ Because the raw clips are kept, a future feature version can recompute every fin
 - Audio is analysed live on the device and is **never uploaded**.
 - Taught meows, clips and history are stored only in your browser (IndexedDB). Settings and cat names are in `localStorage`.
 - There are no accounts, analytics or API keys.
-- The app screen uses system fonts. Its only outside request is one library: Meyda 5.6.3 from jsDelivr. (The static how to Meollo guide page also loads Google Fonts.)
+- The app screen uses system fonts. Meyda 5.6.3 ships with the app, so listening does not depend on a CDN. (The static how to Meollo guide page also loads Google Fonts.)
 - Clearing site data, or tapping **Reset data** twice, removes what Meollo has learned.
 
 ## 🔁 Data migration and reset
@@ -247,16 +247,18 @@ Meollo/
 │   ├── meollo-engine.js  # Listening engine: resampler, endpoint detector, features, matching (also runs in Node)
 │   ├── meollo-store.js   # Settings, cats, IndexedDB, and the one-time migration (pure parts also run in Node)
 │   ├── meollo-voices.js  # The four voices, phrase templates, built-in meanings
-│   └── meollo-app.js     # Everything that touches the page: audio graph, spectrogram, fake meows,
-│                         #   card, correction dock, cats, drawer, onboarding
+│   ├── meollo-app.js     # Everything that touches the page: audio graph, spectrogram, fake meows,
+│   │                     #   card, correction dock, cats, drawer, onboarding
+│   └── vendor/meyda.min.js  # Meyda 5.6.3, vendored so feature extraction does not need a CDN
 ├── guide.html            # "How to use" guide with illustrated panels
 ├── test/
 │   ├── engine.test.js    # Node unit tests for the engine
 │   ├── store.test.js     # Node unit tests for cats, migration and the history cap
 │   ├── synth.js          # Deterministic synthetic meows used by the tests
-│   └── e2e.mjs           # Headless browser test at phone size (Playwright + Chrome), 84 checks
+│   └── e2e.mjs           # Headless browser test (Playwright + Chrome), including layout checks
 ├── assets/
 │   ├── logo.jpg          # Logo and mascot, Artie
+│   ├── logo-splash.jpg   # Same logo, resized for the launch splash
 │   ├── kitten.jpg        # Artie, used in the Quick tour
 │   ├── step-translate.jpg# Quick tour step 3 illustration
 │   ├── icon.jpg, favicon.png, apple-touch-icon.png
@@ -292,7 +294,7 @@ python3 -m http.server 8765 &
 node test/e2e.mjs http://localhost:8765/        # or https://iamm3ta.github.io/Meollo/
 ```
 
-These cover the one-screen layout (no scrolling, 44 px targets, 16 px inputs, text contrast), the Quick tour, the drawer and its four tabs, migration of an old profile into the first cat with the backup first, the demo, fake meows through the real pipeline, repeat suppression, Unknown, one-tap teach, confirm / fix / custom meanings from the dock, the top-3 list, history (replay, confirm, fix), the per-cat library, adding, switching, renaming and removing cats with separate models, settings, Share (with its clipboard fallback), the microphone path, the two-tap reset and zero console errors (84 checks).
+These cover the one-screen layout (no scrolling, 44 px targets, 16 px inputs, text contrast), the Quick tour, the drawer and its four tabs, migration of an old profile into the first cat with the backup first, the demo, fake meows through the real pipeline, repeat suppression, Unknown, one-tap teach, confirm / fix / custom meanings from the dock, the top-3 list, history (replay, confirm, fix), the per-cat library, adding, switching, renaming and removing cats with separate models, settings, Share (with its clipboard fallback), the microphone path, the two-tap reset and zero console errors. They also check that ☰, + New and Listen stay inside the screen at 320, 390 and 1280, that the pill row scrolls after a custom meaning, that an unconfirmed history row still shows its guess, and that landscape keeps a usable Listen button.
 
 ## 🗺️ Roadmap
 
@@ -307,6 +309,7 @@ These cover the one-screen layout (no scrolling, 44 px targets, 16 px inputs, te
 
 Recent changes, newest first:
 
+- **Phone layout, splash, and a one-tap demo** (this release): the pill row scrolls instead of pushing ☰ off the screen; history rows keep their guess text on a narrow phone; landscape keeps a usable Listen button and scrolls; the splash can be skipped and never blocks for more than 9 seconds; Meyda is vendored and a failed analysis shows a toast; **Hear a translation** on the first screen speaks a line in one tap, then the fake meows sit on the card. A blocked microphone's "use the fake meows" button opens them.
 - **Start-up hardening for iPhone** (this release): the screen is drawn before saved data is loaded; IndexedDB open and transactions have timeouts; damaged saved cat data is cleaned instead of stopping start-up; a failed migration falls back to the backup without deleting it; a small error banner with **Reset app** (keeps the backups) appears if start-up fails or takes too long; the launch splash always goes away; Meyda loads in the background so a slow CDN cannot hold up the app; local scripts carry a `?v=` query so caches fetch fresh copies; `height: 100vh` fallback before `100dvh`. New WebKit iPhone test: `test/webkit.mjs`.
 - **One-screen layout and multiple cats** (this release): the main screen is rebuilt as a single phone screen with a Listen hub (harmonic rings and live spectrogram), a translation card with confidence pill, top-3, Speak and Share, and a correction dock of pills that confirms, fixes or teaches with one tap. The Teach / Translate modes are gone. Real per-cat profiles (add, rename, remove; own samples, history and model), with a backed-up, repeatable migration into a first cat. A bottom drawer holds Test, History, Cats (with the library) and Settings. Tailwind and web fonts are gone (system fonts; only Meyda is loaded from a CDN). Code split into `js/meollo-store.js`, `js/meollo-voices.js` and `js/meollo-app.js`. Phone-size end-to-end tests rewritten (84 checks) plus `test/store.test.js`.
 - **Bird-app style listening** (`4c8e6b5`): live scrolling mel spectrogram with detected meows shaded; top-3 meanings with confidence bars; collapsible Meow history with clips, thumbnails, replay and confirm/fix; time-of-day prior switch; README "How it listens".

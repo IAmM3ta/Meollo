@@ -41,6 +41,8 @@ let lastSpokenPhrase = "";
 let availableVoices = [];
 let lastResult = null;                  // what the card is showing: { kind, ev, match, key, phrase, repeat }
 let learnToastTimer = null;
+let quickMeowsOpen = false;             // fake-meow row on the main screen (after a demo, or when the mic is blocked)
+let featureToastAt = 0;
 
 // Audio engine state
 let audioCtx = null;
@@ -56,6 +58,8 @@ function activeCat() {
 function catById(id) { return appState.cats.find(c => c.id === id) || null; }
 /** Taught examples of the active cat (the model for matching). */
 function activeSamples() { return MeolloStore.samplesOf(allSamples, activeCat().id); }
+/** How many different meanings the active cat has been taught. Two is enough to translate. */
+function meaningsCount() { return new Set(activeSamples().map(s => s.intentKey)).size; }
 /** Built-in meanings plus the cat's own custom ones: key -> { label, short, emoji }. */
 function intentsOf(cat) {
   const custom = {};
@@ -79,6 +83,7 @@ function renderAll() {
   renderHistory();
   renderCatsTab();
   renderLibrary();
+  renderQuickActions();
   document.querySelectorAll(".dynamic-cat-name").forEach(el => { el.textContent = activeCat().name; });
   if (!lastResult) renderCard();
 }
@@ -115,11 +120,12 @@ function renderCats() {
     b.className = "cat-pill" + (cat.id === appState.activeCatId ? " active" : "");
     b.dataset.cat = cat.id;
     b.setAttribute("aria-pressed", String(cat.id === appState.activeCatId));
-    b.setAttribute("aria-label", cat.name + ", " + n + " taught examples");
+    // The accessible name is the same words and emoji a sighted person sees on the pill.
+    b.setAttribute("aria-label", cat.emoji + " " + cat.name + " " + n);
     const emoji = document.createElement("span"); emoji.textContent = cat.emoji;
     const name = document.createElement("span"); name.className = "cat-name"; name.textContent = cat.name;
     const count = document.createElement("span"); count.className = "cat-count"; count.textContent = String(n);
-    b.append(emoji, name, count);
+    b.append(emoji, document.createTextNode(" "), name, document.createTextNode(" "), count);
     b.addEventListener("click", () => switchCat(cat.id));
     bar.appendChild(b);
   });
@@ -529,12 +535,23 @@ function melThumb(melFrames) {
  * @param {object} ev EndpointDetector event
  * @param {"mic"|"fake"} source
  */
+function warnFeature(err) {
+  console.warn("Feature extraction failed:", err);
+  const now = Date.now();
+  if (now - featureToastAt < 4000) return;
+  featureToastAt = now;
+  showToast(window.Meyda
+    ? "Meollo could not read that meow. Try again."
+    : "The sound analyser did not load, so that meow could not be read. Check the connection and reload.", "warning");
+}
+
 function processEvent(ev, source) {
   let f;
   try {
+    if (!window.Meyda) throw new Error("Meyda is not loaded");
     f = ENGINE.extractEventFeatures(ev.samples, ev, window.Meyda);
   } catch (err) {
-    console.warn("Feature extraction failed:", err);
+    warnFeature(err);
     return;
   }
   lastEvent = {
@@ -809,7 +826,10 @@ function renderCard() {
     badge.className = "intent-badge idle";
     pill.hidden = true;
     quote.className = "quote-text idle";
-    quote.textContent = "Tap Listen and let " + cat.name + " talk. No cat nearby? Open the menu (☰) and try a fake meow.";
+    const deck = document.getElementById("quickDeck");
+    quote.textContent = deck && !deck.hidden
+      ? "Tap Listen and let " + cat.name + " talk. Or tap a fake meow under this card."
+      : "Tap Listen and let " + cat.name + " talk. No cat nearby? Tap Hear a translation.";
     hint.innerHTML = '<a id="guideLinkCard" href="guide.html">Open the how to Meollo guide</a>';
     mini.textContent = "";
     speakBtn.disabled = true; shareBtn.disabled = true;
@@ -985,11 +1005,27 @@ let labelBusy = false;
  * into a labeled example of a meaning for a cat. Tapping again on the same meow replaces
  * the earlier example instead of adding a second one.
  */
+/** Brief glow on the pill that was just taught, so the tap has a visible answer. */
+function pulsePill(key) {
+  const el = document.querySelector('#pillGrid [data-intent="' + key + '"]');
+  if (!el) return;
+  el.classList.remove("pulse");
+  void el.offsetWidth;
+  el.classList.add("pulse");
+  setTimeout(() => el.classList.remove("pulse"), 500);
+}
+
 async function labelRow(row, key, catId) {
   if (labelBusy || !row) return;
   const cat = catById(catId);
   const meta = cat && intentsOf(cat)[key];
   if (!meta) return;
+  const phrase = generatePhraseForIntent(key, meta.label);
+  const taggingCurrent = lastResult && lastResult.ev && lastResult.ev.id === row.id;
+  // The first meanings are still "teach me"; speaking those would talk over a cat that
+  // cannot translate yet. Once Meollo can guess, a tag is read aloud like a guess is.
+  const speakThis = appState.autoSpeak !== false && !(taggingCurrent && lastResult.kind === "learning");
+  if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) { /* this browser has no vibration */ } }
   labelBusy = true;
   try {
     if (row.sampleId) {
@@ -1014,12 +1050,14 @@ async function labelRow(row, key, catId) {
         if (full) await Store.put("history", Object.assign({}, full, { catId, intentKey: key, intentLabel: meta.label, emoji: meta.emoji, unknown: false, status, sampleId: sample.id }));
       } catch (e) { console.warn("Could not update history entry:", e); }
     }
-    if (lastResult && lastResult.ev.id === row.id) {
-      lastResult = { kind: "saved", ev: lastResult.ev, key, phrase: generatePhraseForIntent(key, meta.label), meanings: lastResult.meanings };
+    if (taggingCurrent) {
+      lastResult = { kind: "saved", ev: lastResult.ev, key, phrase, meanings: lastResult.meanings };
     }
     saveState();
     renderCard();
     flashLearn("+1 " + cat.name);
+    pulsePill(key);
+    if (speakThis) speakPhrase(phrase);
   } finally {
     labelBusy = false;
   }
@@ -1028,7 +1066,13 @@ async function labelRow(row, key, catId) {
 /** Saves a new custom meaning for the active cat (and tags the current meow with it, if there is one). */
 function addCustomMeaning(label) {
   const clean = String(label || "").trim().slice(0, 32);
-  if (!clean) return;
+  const input = document.getElementById("customIntentInput");
+  if (!clean) {
+    if (input) { input.setAttribute("aria-invalid", "true"); input.focus(); }
+    showToast("Type a name for the meaning, like Treats.", "warning");
+    return;
+  }
+  if (input) input.removeAttribute("aria-invalid");
   const cat = activeCat();
   const existing = Object.entries(intentsOf(cat)).find(([, m]) => m.label.toLowerCase() === clean.toLowerCase());
   let key = existing ? existing[0] : null;
@@ -1130,7 +1174,7 @@ function renderHistory() {
   const intents = intentsOf(cat);
   rows.forEach(row => {
     const item = document.createElement("div");
-    item.className = "card-row";
+    item.className = "card-row history-row";
     item.dataset.row = row.id;
     const img = document.createElement("img");
     img.src = row.thumb; img.alt = ""; img.width = 72; img.height = 27;
@@ -1150,7 +1194,9 @@ function renderHistory() {
       if (!storageReady) { showToast("Replays need IndexedDB, which this browser blocked.", "warning"); return; }
       loadClip("history", row.id).then(s => { if (s) playClip(s); }).catch(err => console.warn(err));
     });
-    item.append(img, mid, play);
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+    actions.append(play);
 
     if (row.status === "guess") {
       if (!row.unknown) {
@@ -1158,7 +1204,7 @@ function renderHistory() {
         ok.type = "button"; ok.className = "sq-btn ok"; ok.dataset.act = "confirm";
         ok.textContent = "✓"; ok.setAttribute("aria-label", "The guess was right");
         ok.addEventListener("click", () => labelRow(row, row.intentKey, row.catId));
-        item.append(ok);
+        actions.append(ok);
       }
       const fix = document.createElement("select");
       fix.dataset.act = "fix";
@@ -1170,8 +1216,9 @@ function renderHistory() {
         fix.append(o);
       });
       fix.addEventListener("change", () => { if (fix.value) labelRow(row, fix.value, row.catId); });
-      item.append(fix);
+      actions.append(fix);
     }
+    item.append(img, mid, actions);
     list.appendChild(item);
   });
 }
@@ -1341,12 +1388,17 @@ async function resetAll() {
  * Teaches the active cat four meanings from twelve fake meows (3 per meaning), so translating
  * works straight away. Replaces that cat's examples after asking if any were taught for real.
  */
-async function seedDemoProfile() {
+async function seedDemoProfile(opts) {
+  opts = opts || {};
   const cat = activeCat();
   const mine = activeSamples();
   const hasRealData = mine.some(s => !String(s.id).startsWith("demo"));
-  if (hasRealData && !window.confirm("This replaces the meows you taught " + cat.name + " with 4 demo meanings. Continue?")) return;
+  if (hasRealData && !window.confirm("This replaces the meows you taught " + cat.name + " with 4 demo meanings. Continue?")) return false;
   ensureAudioContext(); // inside the tap: unlocks audio and speech on iOS
+  if (!window.Meyda) {
+    showToast("The sound analyser did not load, so the demo cannot run. Check the connection and reload.", "warning");
+    return false;
+  }
   const btn = document.getElementById("demoAutoSeedBtn");
   btn.disabled = true;
   try {
@@ -1372,15 +1424,82 @@ async function seedDemoProfile() {
     await Promise.all(mine.map(s => deleteStoredSample(s.id)));
     await Promise.all(fresh.map(x => persistSample(x.sample, x.clip)));
     lastResult = null;
+    quickMeowsOpen = true;
     saveState();
-    closeDrawer();
-    showToast("Demo loaded! Tap a fake meow (☰ → Test) to hear " + cat.name + " translated.", "success");
+    if (!opts.keepDrawer) closeDrawer();
+    if (!opts.quiet) showToast("Demo loaded! Tap a fake meow below the card to hear " + cat.name + " translated.", "success");
+    return true;
   } catch (err) {
     console.warn("Demo setup failed:", err);
-    showToast("Demo could not load. Check the connection and try again.", "warning");
+    showToast(window.Meyda ? "Demo could not load. Try again." : "The sound analyser did not load, so the demo cannot run. Check the connection and reload.", "warning");
+    return false;
   } finally {
     btn.disabled = false;
   }
+}
+
+/** Shows Hear a translation until the cat can translate, then the fake-meow row. */
+function renderQuickActions() {
+  const hear = document.getElementById("hearDemoBtn");
+  const deck = document.getElementById("quickDeck");
+  if (!hear || !deck) return;
+  const ready = meaningsCount() >= 2;
+  deck.hidden = !(quickMeowsOpen || ready);
+  hear.hidden = ready;
+}
+
+function setHearBusy(on) {
+  ["hearDemoBtn", "onboardHear"].forEach(id => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    if (on) {
+      if (!b.dataset.label) b.dataset.label = b.textContent;
+      b.textContent = "Listening…";
+      b.disabled = true;
+    } else {
+      if (b.dataset.label) b.textContent = b.dataset.label;
+      b.disabled = false;
+    }
+  });
+}
+
+/**
+ * One tap for a brand-new visitor: a meow starts immediately, four demo meanings load behind it,
+ * and the spoken translation follows within a few seconds. If the cat can already translate,
+ * it just plays a fake meow.
+ */
+function hearTranslation() {
+  ensureAudioContext();
+  if (meaningsCount() >= 2) {
+    playSimulatedMeow("chirp");
+    return;
+  }
+  if (!window.Meyda) {
+    showToast("The sound analyser did not load, so that meow could not be read. Check the connection and reload.", "warning");
+    return;
+  }
+  const jit = randJitter();
+  const out = audioCtx.createGain();
+  out.connect(audioCtx.destination);
+  out.connect(analyser);
+  const duration = buildMeow(audioCtx, "chirp", audioCtx.currentTime, jit, out);
+  selfOutputUntil = performance.now() + duration * 1000 + 400;
+  setCapturing(true);
+  const started = performance.now();
+  setHearBusy(true);
+  const evP = renderMeowOffline("chirp", jit);
+  seedDemoProfile({ quiet: true }).then(async (ok) => {
+    let ev = null;
+    try { ev = await evP; } catch (e) { ev = null; }
+    const wait = Math.max(0, duration * 1000 - (performance.now() - started));
+    setTimeout(() => {
+      setCapturing(false);
+      setHearBusy(false);
+      if (!ok) return;
+      if (ev) processEvent(ev, "fake");
+      else showToast("That fake meow was too quiet to detect. Try again.", "warning");
+    }, wait);
+  }).catch(() => { setCapturing(false); setHearBusy(false); });
 }
 
 /** Fills the Settings controls from appState. */
@@ -1440,7 +1559,7 @@ const ONBOARD_STEPS = [
   { banner: "assets/step-translate.jpg", bannerAlt: "A cat points at an empty bowl: MEOW! MRROW! translates to fEeD mE, hOoMaN!", title: "2. Tap what it meant",
     body: "<p>After a meow, tap the pill at the bottom that matches: <em>Hungry</em>, <em>Outside</em>, and so on. Right guess, wrong guess or brand new meow, one tap teaches it. Use <strong>+</strong> to add your own meaning.</p><p>About 5 per meaning works best. Then Meollo speaks the translation by itself. Pick a voice at the top.</p>" },
   { emoji: "🐈", title: "More than one cat?",
-    body: "<p>Tap <strong>+</strong> next to the cat names to add another cat. Each cat gets its own taught meows.</p><p>No cat nearby? Open <strong>☰ → Test</strong> and tap <strong>Try demo</strong>, then a fake meow. The how to Meollo guide shows example situations.</p>" }
+    body: "<p>Tap <strong>+</strong> next to the cat names to add another cat. Each cat gets its own taught meows.</p><p>No cat nearby? Tap <strong>Hear a translation</strong>, or open <strong>☰ → Test</strong>. The how to Meollo guide shows example situations.</p>" }
 ];
 let onboardIndex = 0;
 
@@ -1458,17 +1577,33 @@ function renderOnboarding() {
   document.getElementById("onboardBack").style.visibility = onboardIndex === 0 ? "hidden" : "visible";
   document.getElementById("onboardNext").textContent = last ? "Got it. Let's go!" : "Next";
   document.getElementById("onboardGuide").hidden = !last;
+  const hear = document.getElementById("onboardHear");
+  if (hear) hear.hidden = onboardIndex !== 0;
+}
+
+function onboardFocusables() {
+  const root = document.getElementById("onboardOverlay");
+  return [...root.querySelectorAll("button, a[href], input, select, textarea")].filter(el => {
+    if (el.hidden || el.closest("[hidden]")) return false;
+    const s = getComputedStyle(el);
+    return s.display !== "none" && s.visibility !== "hidden";
+  });
 }
 
 function openOnboarding() {
   onboardIndex = 0;
   renderOnboarding();
+  document.getElementById("app").inert = true;
+  document.getElementById("drawer").inert = true;
   document.getElementById("onboardOverlay").classList.add("open");
   document.getElementById("onboardNext").focus();
 }
 
 function closeOnboarding() {
   document.getElementById("onboardOverlay").classList.remove("open");
+  const drawerOpen = document.getElementById("drawer").classList.contains("open");
+  document.getElementById("app").inert = drawerOpen;
+  document.getElementById("drawer").inert = !drawerOpen;
   try { localStorage.setItem(ONBOARD_KEY, "1"); } catch (e) { /* private mode: just show again next time */ }
 }
 
@@ -1476,6 +1611,8 @@ function closeOnboarding() {
 function bindEvents() {
   const $ = (id) => document.getElementById(id);
   $("micToggleBtn").addEventListener("click", toggleMicrophone);
+  $("hearDemoBtn").addEventListener("click", hearTranslation);
+  document.querySelectorAll("[data-quick]").forEach(btn => btn.addEventListener("click", () => playSimulatedMeow(btn.dataset.quick)));
 
   // Voice
   $("personaSelect").addEventListener("change", (e) => {
@@ -1550,12 +1687,29 @@ function bindEvents() {
 
   // Quick tour + mic help
   $("onboardSkip").addEventListener("click", closeOnboarding);
+  $("onboardHear").addEventListener("click", () => { closeOnboarding(); hearTranslation(); });
   $("onboardBack").addEventListener("click", () => { if (onboardIndex > 0) { onboardIndex--; renderOnboarding(); } });
   $("onboardNext").addEventListener("click", () => {
     if (onboardIndex < ONBOARD_STEPS.length - 1) { onboardIndex++; renderOnboarding(); } else closeOnboarding();
   });
-  $("micHelpClose").addEventListener("click", hideMicHelp);
+  $("micHelpClose").addEventListener("click", () => {
+    hideMicHelp();
+    quickMeowsOpen = true;
+    renderQuickActions();
+    const first = document.querySelector("#quickDeck button");
+    if (first && !document.getElementById("quickDeck").hidden) first.focus();
+  });
   document.addEventListener("keydown", (e) => {
+    const overlay = document.getElementById("onboardOverlay");
+    if (overlay.classList.contains("open") && e.key === "Tab") {
+      const items = onboardFocusables();
+      if (items.length) {
+        const first = items[0], last = items[items.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey && (active === first || !overlay.contains(active))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (active === last || !overlay.contains(active))) { e.preventDefault(); first.focus(); }
+      }
+    }
     if (e.key !== "Escape") return;
     closeOnboarding(); hideMicHelp(); closeDrawer();
   });
