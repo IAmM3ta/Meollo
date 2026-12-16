@@ -1569,40 +1569,102 @@ function bindEvents() {
   });
 }
 
-/** Start-up: voices, storage (with the one-time migration), then the first draw. */
+/** Shows the small start-up error banner. "reset" adds a Reset app button. */
+function showBootBanner(message, reset) {
+  const banner = document.getElementById("bootError");
+  if (!banner) return;
+  document.getElementById("bootErrorText").textContent = message;
+  document.getElementById("bootResetBtn").hidden = !reset;
+  banner.hidden = false;
+}
+
+/** Runs fn; if it throws, logs and carries on so one broken panel cannot stop the rest. */
+function safeStep(name, fn) {
+  try { fn(); return true; }
+  catch (err) { console.warn("Meollo start-up step failed: " + name, err); return false; }
+}
+
+/**
+ * Reset app (from the error banner): clears settings, cats, samples and history, but KEEPS the
+ * migration backups (meollo_profile_backup_v1, meollo_samples_backup_v1), then reloads.
+ */
+async function resetAppFromBanner() {
+  try {
+    if (Store.db) { await Store.clear("samples").catch(() => {}); await Store.clear("history").catch(() => {}); }
+  } catch (e) { /* ignore */ }
+  [MeolloStore.SETTINGS_KEY, MeolloStore.LEGACY_PROFILE_KEY, MeolloStore.FALLBACK_KEY]
+    .forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } });
+  location.reload();
+}
+
+/**
+ * Start-up: draw the screen straight away with default settings, then load storage
+ * (with the one-time migration) and redraw. Storage can never keep the screen blank:
+ * every wait has a timeout (see meollo-store.js), every step is wrapped, and a failure
+ * shows a small banner instead of a half-drawn screen.
+ */
 async function init() {
-  initVoices();
+  window.meolloBootStarted = true;
+  safeStep("voices", initVoices);
+
+  // 1. First paint, before touching storage.
+  const drawer = document.getElementById("drawer");
+  drawer.inert = true;
+  let bound = safeStep("controls", bindEvents);
+  const bannerBtn = document.getElementById("bootResetBtn");
+  if (bannerBtn) bannerBtn.addEventListener("click", resetAppFromBanner);
+  const dismiss = document.getElementById("bootDismissBtn");
+  if (dismiss) dismiss.addEventListener("click", () => { document.getElementById("bootError").hidden = true; });
+  safeStep("settings controls", syncSettingsUI);
+  safeStep("draw", renderAll);
+  safeStep("card", renderCard);
+  safeStep("tabs", () => showTab("test"));
+
+  // 2. Storage + migration.
   let boot = null;
   try { boot = await MeolloStore.runMigration(); }
   catch (err) { console.warn("Storage start-up failed, running without saved data:", err); }
+  let storageProblem = !boot || boot.failed;
   if (boot) {
     appState = boot.settings;
     storageReady = boot.idbReady;
     if (storageReady) {
       try {
         const rows = await Store.all("samples");
-        allSamples = rows.map(stripClip).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-        const hist = (await Store.all("history")).map(stripClip).sort((a, b) => b.time - a.time);
+        allSamples = rows.filter(r => r && typeof r === "object").map(stripClip).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        const hist = (await Store.all("history")).filter(r => r && typeof r === "object").map(stripClip).sort((a, b) => b.time - a.time);
         const dropped = [];
         appState.cats.forEach(c => dropped.push(...MeolloStore.capHistory(hist, c.id, HISTORY_CAP).drop));
         meowHistory = hist.filter(r => !dropped.includes(r));
         for (const d of dropped) await Store.del("history", d.id).catch(() => {});
-      } catch (err) { console.warn("Could not load saved meows:", err); }
+      } catch (err) { console.warn("Could not load saved meows:", err); storageProblem = true; }
     } else {
       allSamples = boot.fallbackSamples || [];
     }
   }
-  const drawer = document.getElementById("drawer");
-  drawer.inert = true;
-  bindEvents();
-  syncSettingsUI();
-  renderAll();
-  renderCard();
-  showTab("test");
+
+  // 3. Redraw with the saved data.
+  if (!bound) bound = safeStep("controls", bindEvents);
+  let drawn = safeStep("settings controls", syncSettingsUI);
+  drawn = safeStep("draw", renderAll) && drawn;
+  safeStep("card", renderCard);
   let seen = false;
   try { seen = !!localStorage.getItem(ONBOARD_KEY); } catch (e) { /* ignore */ }
-  if (!seen) openOnboarding();
+  if (!seen) safeStep("quick tour", openOnboarding);
+  if (!drawn || !bound) showBootBanner("Meollo could not draw everything. Your saved meows are safe.", true);
+  else if (storageProblem) showBootBanner("Saved meows could not be loaded this time. Meollo still works, and your backup is kept.", true);
+  else {
+    // Meyda loads in the background; only complain if it is still missing (or failed) after a while.
+    setTimeout(() => {
+      if (!window.Meyda && document.getElementById("bootError").hidden) {
+        showBootBanner("The sound analyser did not load, so listening is off for now. Check the connection and reload.", false);
+      }
+    }, 6000);
+  }
   window.meolloReady = true;
 }
 
-init();
+init().catch((err) => {
+  console.error("Meollo start-up failed:", err);
+  showBootBanner("Meollo did not start properly. Your saved meows are safe.", true);
+});

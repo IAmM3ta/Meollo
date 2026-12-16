@@ -86,7 +86,12 @@
     const cat = s.cats[0];
     const oldName = typeof old.catName === "string" ? old.catName.trim() : "";
     if (oldName) cat.name = oldName.slice(0, 24);   // keep whatever the person had
-    if (old.customIntents && typeof old.customIntents === "object") cat.customIntents = old.customIntents;
+    if (old.customIntents && typeof old.customIntents === "object" && !Array.isArray(old.customIntents)) {
+      cat.customIntents = {};
+      Object.entries(old.customIntents).forEach(([k, m]) => {
+        if (m && typeof m === "object" && typeof m.label === "string") cat.customIntents[k] = { label: m.label, emoji: typeof m.emoji === "string" ? m.emoji : "🐾" };
+      });
+    }
     if (typeof old.ownerName === "string" && old.ownerName.trim()) s.ownerName = old.ownerName.trim().slice(0, 24);
     if (typeof old.persona === "string" && old.persona) s.persona = old.persona;
     if (old.useTimePrior === false) s.useTimePrior = false;
@@ -128,24 +133,36 @@
       return new Promise((resolve) => {
         if (!window.indexedDB) return resolve(false);
         let req;
-        try { req = indexedDB.open("meollo", 1); } catch (e) { return resolve(false); }
+        // Never wait forever: if the open is blocked (another tab mid-upgrade) or Safari
+        // never answers, give up after 4 s and carry on without IndexedDB.
+        const timer = setTimeout(() => { console.warn("IndexedDB open timed out; continuing without it."); resolve(false); }, 4000);
+        const done = (ok) => { clearTimeout(timer); resolve(ok); };
+        try { req = indexedDB.open("meollo", 1); } catch (e) { return done(false); }
         req.onupgradeneeded = () => {
           const db = req.result;
           if (!db.objectStoreNames.contains("samples")) db.createObjectStore("samples", { keyPath: "id" });
           if (!db.objectStoreNames.contains("history")) db.createObjectStore("history", { keyPath: "id" });
         };
-        req.onsuccess = () => { this.db = req.result; resolve(true); };
-        req.onerror = () => resolve(false);
-        req.onblocked = () => resolve(false);
+        req.onsuccess = () => {
+          this.db = req.result;
+          // If another tab later needs a version change, step aside instead of blocking it.
+          this.db.onversionchange = () => { try { this.db.close(); } catch (e) {} this.db = null; };
+          done(true);
+        };
+        req.onerror = () => done(false);
+        req.onblocked = () => done(false);
       });
     },
     _tx(store, mode, fn) {
       return new Promise((resolve, reject) => {
+        if (!this.db) return reject(new Error("IndexedDB is not open"));
         const t = this.db.transaction(store, mode);
         const r = fn(t.objectStore(store));
-        t.oncomplete = () => resolve(r ? r.result : undefined);
-        t.onerror = () => reject(t.error);
-        t.onabort = () => reject(t.error);
+        // A transaction that never finishes must not freeze start-up.
+        const timer = setTimeout(() => reject(new Error("IndexedDB transaction timed out")), 6000);
+        t.oncomplete = () => { clearTimeout(timer); resolve(r ? r.result : undefined); };
+        t.onerror = () => { clearTimeout(timer); reject(t.error); };
+        t.onabort = () => { clearTimeout(timer); reject(t.error); };
       });
     },
     put(store, obj) { return this._tx(store, "readwrite", os => os.put(obj)); },
@@ -155,6 +172,28 @@
     get(store, id) { return this._tx(store, "readonly", os => os.get(id)); }
   };
 
+  /**
+   * Makes a saved cat list safe to draw: drops junk entries, fills missing ids, names,
+   * emoji and custom meanings. Returns defaults if nothing usable is left.
+   */
+  function cleanCats(cats) {
+    const out = [];
+    (Array.isArray(cats) ? cats : []).forEach((c) => {
+      if (!c || typeof c !== "object") return;
+      const cat = makeCat(typeof c.name === "string" ? c.name : "", typeof c.emoji === "string" ? c.emoji : "");
+      if (typeof c.id === "string" && c.id) cat.id = c.id;
+      const custom = {};
+      if (c.customIntents && typeof c.customIntents === "object") {
+        Object.entries(c.customIntents).forEach(([k, m]) => {
+          if (m && typeof m === "object" && typeof m.label === "string") custom[k] = { label: m.label, emoji: typeof m.emoji === "string" ? m.emoji : "🐾" };
+        });
+      }
+      cat.customIntents = custom;
+      out.push(cat);
+    });
+    return out.length ? out : defaultSettings().cats;
+  }
+
   /** Reads settings; returns null if there are none yet (first run, or first run after the cats upgrade). */
   function loadSettings() {
     try {
@@ -162,7 +201,7 @@
       if (!raw) return null;
       const s = JSON.parse(raw);
       if (!s || !Array.isArray(s.cats) || !s.cats.length) return null;
-      return Object.assign(defaultSettings(), s);
+      return Object.assign(defaultSettings(), s, { cats: cleanCats(s.cats) });
     } catch (e) { return null; }
   }
 
@@ -176,6 +215,23 @@
    * Safe to run on every start: every step checks before it writes.
    */
   async function runMigration() {
+    try {
+      return await runMigrationInner();
+    } catch (err) {
+      // Anything unexpected: log it and start from the backup (or defaults). Nothing is deleted,
+      // and settings are not written, so the migration is retried on the next load.
+      console.warn("Meollo migration failed; falling back to the backup:", err);
+      let settings = defaultSettings();
+      try {
+        const raw = localStorage.getItem(PROFILE_BACKUP_KEY) || localStorage.getItem(LEGACY_PROFILE_KEY);
+        if (raw) settings = migrateLegacyProfile(JSON.parse(raw)).settings;
+      } catch (e) { /* keep defaults */ }
+      settings.cats = cleanCats(settings.cats);
+      return { settings, idbReady: false, fallbackSamples: [], migrated: false, failed: true };
+    }
+  }
+
+  async function runMigrationInner() {
     let settings = loadSettings();
     let migrated = false;
     let legacySamples = [];
@@ -195,6 +251,8 @@
       }
       migrated = !!oldRaw;
     }
+    settings.cats = cleanCats(settings.cats);
+    if (!settings.cats.some(c => c.id === settings.activeCatId)) settings.activeCatId = settings.cats[0].id;
     const firstCatId = settings.cats[0].id;
     const idbReady = await idb.open();
     let fallbackSamples = [];
