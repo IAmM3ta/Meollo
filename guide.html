@@ -38,7 +38,7 @@
     }
     h1, h2, h3 { font-family: "Space Grotesk", Inter, system-ui, sans-serif; margin: 0; line-height: 1.15; }
     a { color: var(--teal); }
-    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; min-width: 0; }
 
     /* ---- Top bar with the always-visible "Back to app" button ---- */
     .topbar { position: sticky; top: 0; z-index: 20; background: rgba(18,22,32,.94); backdrop-filter: blur(8px); border-bottom: 2px solid var(--navy-3); padding-top: env(safe-area-inset-top); }
@@ -71,14 +71,15 @@
     .lede { color: var(--muted); margin: 4px 0 16px; }
 
     /* ---- Illustrated panels: numbered, bordered, bold captions ---- */
-    .panels { display: grid; gap: 18px; grid-template-columns: 1fr; }
-    @media (min-width: 720px) { .panels { grid-template-columns: 1fr 1fr; } }
-    .panel { background: var(--navy-2); border: 3px solid var(--cream); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .panel-head { display: flex; align-items: center; gap: 10px; }
-    .panel-head h3 { font-size: 20px; text-transform: uppercase; letter-spacing: .02em; flex: 1; }
+    .panels { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); min-width: 0; width: 100%; }
+    @media (min-width: 720px) { .panels { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .panel { background: var(--navy-2); border: 3px solid var(--cream); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
+    .panel-head { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+    .panel-head h3 { font-size: 20px; text-transform: uppercase; letter-spacing: .02em; flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
     .num { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--orange); color: #1a1208; font: 700 20px "Space Grotesk", sans-serif; display: grid; place-items: center; }
     .chip { flex: none; font: 700 11px Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--teal); border: 2px solid var(--teal); border-radius: 999px; padding: 3px 9px; }
-    .panel img { width: 100%; height: auto; display: block; border-radius: 12px; background: var(--navy); }
+    .panel img { width: 100%; max-width: 100%; height: auto; display: block; border-radius: 12px; background: var(--navy); min-width: 0; }
+    .hero, .step, .tip, details { min-width: 0; max-width: 100%; }
     .caption { margin: 0; font: 700 16px/1.35 Inter, sans-serif; text-transform: uppercase; letter-spacing: .02em; }
     .translation { margin: 0; background: var(--navy); border-left: 5px solid var(--orange); border-radius: 8px; padding: 10px 12px; font-style: italic; }
     .translation .label { display: block; font: 700 11px Inter, sans-serif; font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--orange); margin-bottom: 2px; }
@@ -88,7 +89,7 @@
 
     /* ---- Real instructions: big numbered steps with pictograms ---- */
     .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-    .step { display: grid; grid-template-columns: auto auto 1fr; gap: 12px; align-items: center; background: var(--navy-2); border: 3px solid var(--cream); border-radius: 18px; padding: 14px; }
+    .step { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: center; background: var(--navy-2); border: 3px solid var(--cream); border-radius: 18px; padding: 14px; }
     .step-n { width: 40px; height: 40px; border-radius: 50%; background: var(--teal); color: #06201c; font: 700 22px "Space Grotesk", sans-serif; display: grid; place-items: center; }
     .step-icon svg { width: 44px; height: 44px; fill: none; stroke: var(--orange); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; display: block; }
     .step h3 { font-size: 19px; text-transform: uppercase; }
